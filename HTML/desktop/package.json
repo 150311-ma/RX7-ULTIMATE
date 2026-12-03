@@ -1,0 +1,38 @@
+{
+  "name": "rx7-ultimate-desktop",
+  "version": "1.1.1-R1",
+  "private": true,
+  "description": "RX-7 ULTIMATE Windows desktop build",
+  "main": "main.js",
+  "scripts": {
+    "stage": "node ../tools/stage-desktop.js",
+    "build": "npm run stage && electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.rx7.ultimate",
+    "productName": "RX7 ULTIMATE",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}

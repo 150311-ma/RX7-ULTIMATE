@@ -1,0 +1,34 @@
+# RX7 ULTIMATE
+
+双版本驾驶模拟器仓库：
+
+- `HTML/`：轻量网页版，版本 `1.1.1-R1`。唯一真相源是 `HTML/rx7_source.html`，构建产物是 `HTML/dist/index.html`。
+- `UE5/`：UE5 写实版，版本 `2.0.0`。核心源码是 `UE5/Source/RX7Game/RX7AutoPilot.cpp/.h`，UI 层是 `UE5/Content/RX7UI/ui.html`。
+
+## 功能基线
+
+- 1.1.1R1 起双版同步：更真实的护栏碰撞反馈、四轮胎压/爆胎、损毁与修复、HUD 与联机状态同步。
+- UE CEF UI 已与 HTML 原版逐像素对齐：固定 `zoom=1`，不再按窗口宽度缩放。
+- HTML 主打轻量；UE5 主打写实照片级。
+
+## 大文件说明
+
+GitHub 单文件上限 100 MB，因此 UE5 的 414 MB 游戏数据包 `RX7Game.data` 不作为仓库普通文件保存，改为在本仓库的 Releases 中发布：
+
+- `RX7Game.data`：UE5 2.0.0 完整游戏数据
+- `RX7安装程序.exe`：UE5 2.0.0 图形化安装器
+- 安装时把两者放在同一目录，双击安装器即可
+
+仓库内保留 `UE5/Installer/RX7安装程序.exe` 作为小体积安装器副本；HTML 便携版、安装版和 APK 都小于 100 MB，已直接放在 `HTML/` 下。
+
+## 关键路径
+
+| 版本 | 关键文件 |
+|---|---|
+| HTML 真相源 | `HTML/rx7_source.html` |
+| HTML 可玩页 | `HTML/dist/index.html` |
+| HTML 构建脚本 | `HTML/tools/build.js` |
+| UE CEF UI 生成器 | `HTML/tools/生成UI层.py` |
+| UE UI | `UE5/Content/RX7UI/ui.html` |
+| UE 核心源码 | `UE5/Source/RX7Game/RX7AutoPilot.cpp` |
+| UE 安装器源码 | `UE5/Saved/InstallerBuild/RX7安装器.py` |
