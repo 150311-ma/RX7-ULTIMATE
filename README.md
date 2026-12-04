@@ -10,13 +10,14 @@
 - 1.1.1R1 起双版同步：更真实的护栏碰撞反馈、四轮胎压/爆胎、损毁与修复、HUD 与联机状态同步。
 - UE CEF UI 已与 HTML 原版逐像素对齐：固定 `zoom=1`，不再按窗口宽度缩放。
 - HTML 主打轻量；UE5 主打写实照片级。
+- 性能基线：后台自学习泵降到 1 Hz、worker 预算 12 ms、UE CEF 不再重复 rAF 推进；UE 帧率上限 60 FPS，并下调 Lumen/阴影/屏幕百分比。Release v2.0.0 的 `RX7Game.data` 已包含这套优化。
 
 ## 大文件说明
 
 GitHub 单文件上限 100 MB，因此 UE5 的 414 MB 游戏数据包 `RX7Game.data` 不作为仓库普通文件保存，改为在本仓库的 Releases 中发布：
 
 - `RX7Game.data`：UE5 2.0.0 完整游戏数据
-- `RX7安装程序.exe`：UE5 2.0.0 图形化安装器
+- `RX7-Installer-2.0.0.exe`：UE5 2.0.0 图形化安装器（Release 附件用 ASCII 文件名，避免中文名被客户端改写）
 - 安装时把两者放在同一目录，双击安装器即可
 
 仓库内保留 `UE5/Installer/RX7安装程序.exe` 作为小体积安装器副本；HTML 便携版、安装版和 APK 都小于 100 MB，已直接放在 `HTML/` 下。
@@ -31,7 +32,7 @@ GitHub 单文件上限 100 MB，因此 UE5 的 414 MB 游戏数据包 `RX7Game.d
 | UE CEF UI 生成器 | `HTML/tools/生成UI层.py` |
 | UE UI | `UE5/Content/RX7UI/ui.html` |
 | UE 核心源码 | `UE5/Source/RX7Game/RX7AutoPilot.cpp` |
-| UE 安装器源码 | `UE5/Saved/InstallerBuild/RX7安装器.py` |
+| UE 安装器源码 | `HTML/tools/RX7安装器.py` |
 
 ## 许可证
 

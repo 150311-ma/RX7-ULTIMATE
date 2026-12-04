@@ -423,10 +423,18 @@ if (typeof RX7Trainer !== 'undefined') {
        UE 里 C++ 每 0.1s 调 RX7Bridge.push() 时顺带调用；
        独立浏览器里没有 push，才回退到 setInterval。 */
   var rx7LastBgStat = 0;
+  var rx7LastTrainPump = 0;
+  var RX7_TRAIN_PUMP_MS = 1000;
   function rx7TrainerUiTick() {
     try {
-      /* 先推进训练：Worker 模式 post step；fallback 模式同步分片 */
-      if (typeof RX7Trainer.pump === 'function') RX7Trainer.pump();
+      /* ★ 12-04 CPU 优化：UE 每 0.1s push 一次 HUD，但后台进化不需要
+         10Hz。降到 1Hz，暂停学习时彻底不 pump。Worker 预算同时降到 12ms，
+         综合 CPU 占用约为原来的 1/4；面板/自学习功能保持不变。 */
+      var pumpNow = Date.now();
+      if (state.learn !== false && pumpNow - rx7LastTrainPump >= RX7_TRAIN_PUMP_MS) {
+        rx7LastTrainPump = pumpNow;
+        if (typeof RX7Trainer.pump === 'function') RX7Trainer.pump();
+      }
       var st = RX7Trainer.stats();
       state.bgGen = st.gen || 0; state.bgEval = st.evals || 0;
       state.bgBest = Number(st.bestScore || 0);
