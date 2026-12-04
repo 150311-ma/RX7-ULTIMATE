@@ -32,3 +32,7 @@ GitHub 单文件上限 100 MB，因此 UE5 的 414 MB 游戏数据包 `RX7Game.d
 | UE UI | `UE5/Content/RX7UI/ui.html` |
 | UE 核心源码 | `UE5/Source/RX7Game/RX7AutoPilot.cpp` |
 | UE 安装器源码 | `UE5/Saved/InstallerBuild/RX7安装器.py` |
+
+## 许可证
+
+MIT，见 `LICENSE`。
