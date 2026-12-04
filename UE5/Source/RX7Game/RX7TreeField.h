@@ -33,6 +33,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "RX7|TreeField")
 	void ClearInstances();
 
+	/** HISM 簇剔除距离（厘米）；0 表示不剔除。 */
+	UFUNCTION(BlueprintCallable, Category = "RX7|TreeField")
+	void SetInstanceCullDistance(float StartCm, float EndCm);
+
 private:
 	UPROPERTY(VisibleAnywhere, Category = "RX7|TreeField")
 	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Fields;

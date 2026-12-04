@@ -55,6 +55,17 @@ void ARX7TreeField::SetMaterialOverride(int32 FieldIndex, int32 SectionIndex, UM
 	Fields[FieldIndex]->SetMaterial(SectionIndex, Material);
 }
 
+void ARX7TreeField::SetInstanceCullDistance(float StartCm, float EndCm)
+{
+	for (UHierarchicalInstancedStaticMeshComponent* Field : Fields)
+	{
+		if (!Field) { continue; }
+		Field->InstanceStartCullDistance = StartCm;
+		Field->InstanceEndCullDistance = EndCm;
+		Field->bAutoRebuildTreeOnInstanceChanges = true;
+	}
+}
+
 void ARX7TreeField::ClearInstances()
 {
 	for (UHierarchicalInstancedStaticMeshComponent* Field : Fields)

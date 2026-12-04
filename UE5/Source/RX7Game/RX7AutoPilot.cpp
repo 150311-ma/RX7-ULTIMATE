@@ -75,8 +75,9 @@ namespace
 	/* 运行时用 HISM 铺真树： editor 里那些 StaticMeshActor 方案在 660 棵时
 	   已经明显稀，继续堆 actor 会把 draw call 打爆。这里 2636 棵只占 4 组
 	   实例网格；资产由 DefaultGame.ini 的 RX7Game/写实树 cook 目录打进 pak。 */
-	static void SpawnRX7RealTrees(UWorld* World)
+	static void SpawnRX7RealTrees(UWorld* World, int32 Stride = 3, float EndCullCm = 0.f)
 	{
+		Stride = FMath::Clamp(Stride, 2, 20);
 		if (!World)
 		{
 			return;
@@ -121,6 +122,12 @@ namespace
 		{
 			Field->SetMesh(i, Meshes[i]);
 		}
+		/* HISM 按簇剔除：远处整簇不画。冷杉只有 LOD0（1.6M 面），
+		   不设结束距离时 880 棵全进 GPU，是实测 GPU 99% 的主因。 */
+		if (EndCullCm > 0.f)
+		{
+			Field->SetInstanceCullDistance(EndCullCm * 0.75f, EndCullCm);
+		}
 
 		UMaterialInterface* Bark = LoadObject<UMaterialInterface>(
 			nullptr, TEXT("/Game/RX7Game/PBR材质/M_Bark_PBR.M_Bark_PBR"));
@@ -133,8 +140,8 @@ namespace
 
 		const int32 Num = int32(sizeof(GRX7Track) / sizeof(GRX7Track[0]));
 		int32 Count = 0;
-		/* 每 3 个赛道点放一对冷杉：约 880 棵，三种变体随机混种避免单调。 */
-		for (int32 i = 0; i < Num; i += 3)
+		/* 每 Stride 个赛道点放一对冷杉：默认 3≈880 棵，三种变体随机混种。 */
+		for (int32 i = 0; i < Num; i += Stride)
 		{
 			const FRX7TrackPoint& P = GRX7Track[i];
 			const FVector Lateral(-P.TY, P.TX, 0.f);
@@ -198,6 +205,7 @@ void URX7AutoPilot::BeginPlay()
 {
 	Super::BeginPlay();
 	LastIdx = 0;
+
 	/* 蓝图可能存了 bEnabled=true 的旧默认值（CDO 改动不会覆盖已序列化的
 	   蓝图默认值），这里强制清一次，保证每次进游戏都是人工驾驶。 */
 	bEnabled = false;
@@ -207,7 +215,10 @@ void URX7AutoPilot::BeginPlay()
 	/* 把模板橙色跑车换成 RX7 FC 真车模（只换显示，不动 Chaos 物理） */
 	InstallRX7Visual(Pawn);
 	/* 写实树林用 4 组 HISM 运行时生成，避免把数千棵树塞进关卡 Actor 列表 */
-	SpawnRX7RealTrees(GetWorld());
+	/* 12-04 性能根治：冷杉只有 LOD0（真树叶片约 160 万面），880 棵全量进
+	   GPU 实测 31 FPS / GPU 99%；HISM 簇剔除到 300m 后同机 60 FPS / GPU 39%，
+	   截图看不出差别。保留原密度，只加簇剔除距离。 */
+	SpawnRX7RealTrees(GetWorld(), 3, 30000.f);
 	/* 模板 PlayerController 在 BeginPlay 之后才会 Possess/重置 ViewTarget，
 	   所以延迟到下一帧再强制接管玩家视角。 */
 	GetWorld()->GetTimerManager().SetTimer(
@@ -218,7 +229,6 @@ void URX7AutoPilot::BeginPlay()
 	{
 		WebUI->OnCommand = [this](const FString& Cmd) { HandleUICommand(Cmd); };
 	}
-
 	/* 引擎声：HTML 版本来就是 WebAudio 现算，没有 wav 素材。
 	   USoundWaveProcedural 在音频线程按 RPM 合成，2D 常驻播放。 */
 	EngineAudio = NewObject<URX7EngineAudio>(this);
