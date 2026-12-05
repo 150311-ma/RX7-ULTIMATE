@@ -218,6 +218,8 @@ void URX7AutoPilot::BeginPlay()
 {
 	Super::BeginPlay();
 	LastIdx = 0;
+	/* 首次桥接从 Chaos 取一次初速度，之后物理状态完全自治。 */
+	bPhysStateValid = false;
 
 	/* 蓝图可能存了 bEnabled=true 的旧默认值（CDO 改动不会覆盖已序列化的
 	   蓝图默认值），这里强制清一次，保证每次进游戏都是人工驾驶。 */
@@ -1500,6 +1502,10 @@ void URX7AutoPilot::ResetToStart()
 	PhysTrackIdx = 0;
 	PhysAx = 0.f;
 	PhysAy = 0.f;
+	PhysVx = 0.f;
+	PhysVy = 0.f;
+	PhysYawRate = 0.f;
+	bPhysStateValid = true;
 	APawn* Pawn = Cast<APawn>(GetOwner());
 	if (Pawn && GRX7TrackNum > 0)
 	{
@@ -1592,6 +1598,14 @@ void URX7AutoPilot::TeleportToIdx(int32 Idx)
 		ETeleportType::TeleportPhysics);
 	Pawn->SetActorRotation(FRotator(0.f, YawDeg, 0.f),
 		ETeleportType::TeleportPhysics);
+	/* 传送后纯函数物理状态也必须归零，不能继承上一点的速度/横摆。 */
+	PhysVx = 0.f;
+	PhysVy = 0.f;
+	PhysYawRate = 0.f;
+	PhysAx = 0.f;
+	PhysAy = 0.f;
+	bPhysStateValid = true;
+	PhysTrackIdx = Idx;
 	LastIdx = Idx;
 	TrackIndex = Idx;
 	CurGear = 0;
@@ -1854,11 +1868,35 @@ float URX7AutoPilot::ClampToGuardRail(APawn* Pawn, int32& OutSide, float& OutFro
 	return Impact;
 }
 
+/* 护栏反弹/传送后，把 Chaos 已被改写的水平速度同步回纯函数模型状态。
+   平时绝不读回，否则 Chaos 轮胎阻力会污染 HTML 同源物理。 */
+void URX7AutoPilot::ResyncPhysicsFromChaos(APawn* Pawn)
+{
+	if (!Pawn)
+	{
+		return;
+	}
+	UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Pawn->GetRootComponent());
+	if (!Root)
+	{
+		return;
+	}
+	const FVector Vel = Root->GetPhysicsLinearVelocity();
+	const FMatrix Axes = FRotationMatrix(Pawn->GetActorRotation());
+	PhysVx = FMath::Max(0.f, FVector::DotProduct(Vel, Axes.GetUnitAxis(EAxis::X)) / 100.f);
+	PhysVy = FVector::DotProduct(Vel, Axes.GetUnitAxis(EAxis::Y)) / 100.f;
+	PhysYawRate = FMath::DegreesToRadians(Root->GetPhysicsAngularVelocityInDegrees().Z);
+	PhysAx = 0.f;
+	PhysAy = 0.f;
+	bPhysStateValid = true;
+}
+
 /* -------------------------------------------------------------------------
  * HTML rx7PhysicsStep() -> Chaos 桥接层
  * 水平速度/横摆由同源纯函数模型推进，Z 与地面碰撞继续交给 Chaos：
  * 不再靠 Chaos 默认轮胎模型猜手感，而是直接复现 Pacejka + 载荷转移 +
- * 横摆阻尼 + 爆胎/车损口径。代码与 src/auto-core.js 逐条对应。
+ * 横摆阻尼。代码与 src/auto-core.js 逐条对应。
+ * ★ 2.3.2：物理状态由 PhysVx/PhysVy/PhysYawRate 自治，不再每帧从 Chaos 读回。
  * ------------------------------------------------------------------------- */
 void URX7AutoPilot::ApplyHTMLPhysicsBridge(float DeltaTime,
                                            UChaosWheeledVehicleMovementComponent* Mov,
@@ -1886,12 +1924,28 @@ void URX7AutoPilot::ApplyHTMLPhysicsBridge(float DeltaTime,
 	const FMatrix Axes = FRotationMatrix(Rot);
 	const FVector Fwd = Axes.GetUnitAxis(EAxis::X);
 	const FVector Right = Axes.GetUnitAxis(EAxis::Y);
-	float Vx = FMath::Max(0.f, FVector::DotProduct(Vel, Fwd) / 100.f);   // m/s
-	float Vy = FVector::DotProduct(Vel, Right) / 100.f;                   // m/s
-	float Yaw = FMath::DegreesToRadians(Rot.Yaw);
-	float YawRate = FMath::DegreesToRadians(Root->GetPhysicsAngularVelocityInDegrees().Z);
-	const float MoveYaw = FMath::Atan2(FVector::DotProduct(Vel, Right),
-	                                   FVector::DotProduct(Vel, Fwd));
+
+	/* ★ 2.3.2：只在首次进入时从 Chaos 取初值。之后物理状态完全自治，
+	   绝不读回 Chaos 速度/角速度 —— 否则 Chaos 默认轮胎阻力会与本模型
+	   叠加，出现「两套物理打架」的老车手感。 */
+	float Vx = 0.f;
+	float Vy = 0.f;
+	float YawRate = 0.f;
+	if (!bPhysStateValid)
+	{
+		Vx = FMath::Max(0.f, FVector::DotProduct(Vel, Fwd) / 100.f);
+		Vy = FVector::DotProduct(Vel, Right) / 100.f;
+		YawRate = FMath::DegreesToRadians(Root->GetPhysicsAngularVelocityInDegrees().Z);
+		bPhysStateValid = true;
+	}
+	else
+	{
+		Vx = PhysVx;
+		Vy = PhysVy;
+		YawRate = PhysYawRate;
+	}
+	const float Yaw = FMath::DegreesToRadians(Rot.Yaw);
+	const float MoveYaw = FMath::Atan2(Vy, Vx);
 
 	/* offTrack / 赛道切线：与 HTML 的 6.6m 判据和 yawGap 保护同源 */
 	bool bOffTrack = false;
@@ -2028,6 +2082,11 @@ void URX7AutoPilot::ApplyHTMLPhysicsBridge(float DeltaTime,
 	/* 胎痕判据与 HTML render-boost::update 的 slip>2.6 & speed>5 同源 */
 	LastSlipMps = FMath::Abs(Vy) + FMath::Abs(YawRate) * 1.2f;
 
+	/* 保存纯函数模型状态，下一帧直接从这里续算，不再读回 Chaos。 */
+	PhysVx = Vx;
+	PhysVy = Vy;
+	PhysYawRate = YawRate;
+
 	/* 只改水平速度与 Z 轴角速度；Z 线速度和车身 X/Y 角速度继续交给 Chaos。 */
 	const FVector NewV = Fwd * (Vx * 100.f) + Right * (Vy * 100.f);
 	Root->SetPhysicsLinearVelocity(FVector(NewV.X, NewV.Y, Vel.Z));
@@ -2070,8 +2129,14 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 	/* 护栏碰撞只保留水平反弹与横摆冲量；不再扣车损/胎压。 */
 	int32 HitSide = 0;
 	float HitFrontBias = 0.6f;
-	ClampToGuardRail(Pawn, HitSide, HitFrontBias);
+	const float RailImpact = ClampToGuardRail(Pawn, HitSide, HitFrontBias);
 	(void)HitSide; (void)HitFrontBias;
+	/* 护栏反弹直接改写了 Chaos 速度，必须同步回自治物理状态，
+	   否则下一帧纯函数模型不知道刚刚撞过墙。 */
+	if (RailImpact > 0.f)
+	{
+		ResyncPhysicsFromChaos(Pawn);
+	}
 	/* 保持四轮附着满值（同时修复旧版本可能残留的爆胎摩擦缩放）。 */
 	UpdateTireEffects(DeltaTime, FrameSpeed);
 

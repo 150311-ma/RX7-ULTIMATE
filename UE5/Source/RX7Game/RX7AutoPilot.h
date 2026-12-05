@@ -233,6 +233,15 @@ private:
 	float PhysAx = 0.f;
 	float PhysAy = 0.f;
 	int32 PhysTrackIdx = 0;
+	/** ★ 2.3.2 物理状态自治：不再每帧从 Chaos 读回水平速度/横摆，
+	 *  否则 Chaos 默认轮胎阻力会叠加到 HTML 同源模型上（两套物理打架，
+	 *  UE 体感像老车）。这里保存纯函数模型自己的状态，Chaos 只负责
+	 *  地面/垂直/位置积分。护栏撞击或传送后调用 ResyncPhysicsFromChaos。 */
+	float PhysVx = 0.f;        // m/s，车头方向
+	float PhysVy = 0.f;        // m/s，车右方向
+	float PhysYawRate = 0.f;   // rad/s
+	bool bPhysStateValid = false;
+	void ResyncPhysicsFromChaos(APawn* Pawn);
 	/** 与 HTML 同步的附加视觉：FD/FC 双车型、车灯、胎痕。
 	 *  FD/FC 部件两套同时装好，只切可见性；车灯跟随 T 时段与刹车；
 	 *  胎痕是 180 个世界空间静态网格循环池，不挂 Pawn，避免跟着车跑。 */
