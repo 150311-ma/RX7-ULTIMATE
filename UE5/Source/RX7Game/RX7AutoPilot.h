@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "RX7SelfLearner.h"
 #include "RX7WebUI.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
 #include "RX7AutoPilot.generated.h"
 
 class AActor;
@@ -133,11 +134,11 @@ private:
 	void HandleHotkeys();
 	void DispatchKey(int32 KeyIdx, bool bDown);
 	static int32 HotkeyIndexFromChar(TCHAR Ch);
-	enum { HK_COUNT = 8 };
-	bool bPrevKey[HK_COUNT] = {false, false, false, false, false, false, false, false};
-	double LastKeyDownTime[HK_COUNT] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+	enum { HK_COUNT = 12 };
+	bool bPrevKey[HK_COUNT] = {false, false, false, false, false, false, false, false, false, false, false, false};
+	double LastKeyDownTime[HK_COUNT] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 	/** HTML 侧已自行切换面板的时刻；UE 轮询到同一按键时不再重复 Exec */
-	double LastUiKeyTime[HK_COUNT] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+	double LastUiKeyTime[HK_COUNT] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 	float HudTimer = 0.f;
 
 	/** 当前档位 / 转速 / 圈速（供 HTML UI 显示） */
@@ -225,6 +226,32 @@ private:
 	static float Approach(float Cur, float Target, float Rate, float DT);
 	float WrapAngle(float A) const;
 	int32 FindNearest(float X, float Y, int32 Guess) const;
+	/** 把 HTML src/auto-core.js::rx7PhysicsStep 的 Pacejka/载荷转移/横摆阻尼
+	 *  桥接到 Chaos：水平速度由纯函数模型推进，Z 仍交给 Chaos 做地面碰撞。 */
+	void ApplyHTMLPhysicsBridge(float DeltaTime,
+	                            UChaosWheeledVehicleMovementComponent* Mov,
+	                            bool bAutoDrive);
+	float PhysAx = 0.f;
+	float PhysAy = 0.f;
+	int32 PhysTrackIdx = 0;
+	/** 与 HTML 同步的附加视觉：FD/FC 双车型、车灯、胎痕。
+	 *  FD/FC 部件两套同时装好，只切可见性；车灯跟随 T 时段与刹车；
+	 *  胎痕是 180 个世界空间静态网格循环池，不挂 Pawn，避免跟着车跑。 */
+	int32 CarKind = 0; // 0=FD3S 1=FC
+	float LastSlipMps = 0.f;
+	float LastSkidDropTime = 0.f;
+	int32 SkidIdx = 0;
+	TArray<TObjectPtr<UStaticMeshComponent>> RX7FDComps;
+	TArray<TObjectPtr<UStaticMeshComponent>> RX7FCComps;
+	TArray<TObjectPtr<UActorComponent>> RX7Headlights;
+	TArray<TObjectPtr<UActorComponent>> RX7Taillights;
+	TObjectPtr<AActor> SkidActor;
+	TArray<TObjectPtr<UStaticMeshComponent>> SkidComps;
+	void SetCarKind(int32 Kind);
+	void InstallCarLights(APawn* Pawn, const FRotator& VisualYaw);
+	void UpdateCarLights(float BrakeInput);
+	void InitSkidMarks();
+	void DropSkidMarks(const FVector& Loc, float YawDeg);
 	/** 1.1.1R1 护栏碰撞：投影 + 硬限位 + 法向恢复 + 切向刮擦 + 横摆冲量。
 	 *  返回撞击强度 0..1（excess/120cm + 0.25），与 HTML 版 src/physics.js 同口径；
 	 *  OutSide: +1=右侧 / -1=左侧，OutFrontBias: 前轮吃伤权重 0.25..0.85。 */

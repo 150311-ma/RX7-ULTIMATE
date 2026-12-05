@@ -21,7 +21,7 @@ DATA_NAMES = ("旋七游戏数据.data", "RX7Game.data")
 APP_TITLE = "旋七终极版 · 虚幻五安装程序"
 # UE 版版本号：功能更新递增 minor，修复更新递增 patch（1.0.0 → 1.1.0 → 1.1.1 ...）。
 # 桌面绿色版目录名也要同步改，别让安装器和文件夹版本号对不上。
-UE_VERSION = "2.1.0"
+UE_VERSION = "2.2.0"
 EXE_REL = os.path.join("RX7Game", "Binaries", "Win64", "RX7Game-Win64-Shipping.exe")
 
 
@@ -160,7 +160,7 @@ class Installer:
             exe = os.path.join(target, EXE_REL)
             if not os.path.isfile(exe):
                 return
-            sc = shell.CreateShortCut(os.path.join(shell.Desktop, "旋七终极版.lnk"))
+            sc = shell.CreateShortCut(os.path.join(shell.Desktop, "UE版旋七终极版.lnk"))
             sc.TargetPath = exe
             sc.WorkingDirectory = os.path.dirname(exe)
             sc.IconLocation = exe

@@ -12,6 +12,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -35,6 +37,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Math/RotationMatrix.h"
 
 /* 出厂参数来自 src/autopilot.js（自学习训练后的最优值）。
    HTML 版用「米」；赛道点与 Chaos 速度用「厘米」，这里统一乘 100。 */
@@ -60,6 +64,15 @@ namespace RX7AutoParams
 	constexpr float KLatScale   = 0.000546f;
 	constexpr float KLatMin     = 0.073772f;
 	constexpr float KLatMax     = 0.143656f;
+	/* HTML auto-core.js 物理保护参数（米制），供 Chaos 桥接层复用 */
+	constexpr float SlipSpeedGate = 8.025743f;
+	constexpr float SlipThreshold = 0.566333f;
+	constexpr float YawGapThreshold = 0.604216f;
+	constexpr float YawGapDamp = 0.26551f;
+	constexpr float YawDampBase = 2.604521f;
+	constexpr float SlipDampThreshold = 0.345429f;
+	constexpr float YawDampGain = 16.801919f;
+	constexpr float YawRateLimit = 1.3081f;
 }
 
 namespace
@@ -214,6 +227,8 @@ void URX7AutoPilot::BeginPlay()
 		Pawn ? *Pawn->GetName() : TEXT("none"));
 	/* 把模板橙色跑车换成 RX7 FC 真车模（只换显示，不动 Chaos 物理） */
 	InstallRX7Visual(Pawn);
+	/* HTML 漂移胎痕：世界空间循环池，不随车移动 */
+	InitSkidMarks();
 	/* 写实树林用 4 组 HISM 运行时生成，避免把数千棵树塞进关卡 Actor 列表 */
 	/* 12-04 性能根治：冷杉只有 LOD0（真树叶片约 160 万面），880 棵全量进
 	   GPU 实测 31 FPS / GPU 99%；HISM 簇剔除到 300m 后同机 60 FPS / GPU 39%，
@@ -271,11 +286,16 @@ void URX7AutoPilot::InstallRX7Visual(APawn* Pawn)
 
 	/* 与 HTML 默认车模同源：rx7_source.html 的 fdGlb 提取的白色 FD3S。
 	   旧版 /Game/RX7FC 是黑色 FC，材质近黑，暗处只剩车顶反光 → 黑色圆顶壳。 */
-	const FString CarDir = TEXT("/Game/RX7Game/FD3S/FD3S_extracted/StaticMeshes/");
-	auto AddPart = [&](const TCHAR* Name, bool bWheel)
+	const FString FDDir = TEXT("/Game/RX7Game/FD3S/FD3S_extracted/StaticMeshes/");
+	const FString FCDir = TEXT("/Game/RX7FC/RX7_FC/StaticMeshes/");
+	/* HTML CAR_DEFS.fc.bottom=1.145m：FC 轮底局部 Z≈114.55cm，
+	   FD 轮底≈6.66cm；统一让 FC 落到 6.5cm 需下沉 108.05cm。 */
+	const float FCGroundOffset = -108.05f;
+	auto AddPart = [&](const FString& Dir, float ZOffset, const TCHAR* Name,
+	                   bool bWheel, TArray<TObjectPtr<UStaticMeshComponent>>& Out)
 	{
 		const FString Obj = FString::Printf(TEXT("%s.%s"), Name, Name);
-		const FString Path = CarDir + Obj;
+		const FString Path = Dir + Obj;
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path);
 		if (!Mesh)
 		{
@@ -299,7 +319,7 @@ void URX7AutoPilot::InstallRX7Visual(APawn* Pawn)
 			   mesh 相对 Pivot 仍是 -WheelCenter，所以整车只多出一段可见胎壁。
 			   自转/转向仍只改 Pivot.Rotation，位置恒定 —— 不会重新引入飞轮。 */
 			const float OutboardCm = (WheelCenter.X >= 0.f) ? 9.f : -9.f;
-			const FVector PivotCenter = WheelCenter + FVector(OutboardCm, 0.f, 0.f);
+			const FVector PivotCenter = WheelCenter + FVector(OutboardCm, 0.f, ZOffset);
 			/* ★ 不能给 8 个 Pivot 起同一个名字：UE NewObject 同名会返回已存在对象，
 			   结果 8 个轮子共用 1 个 Pivot、全堆在最后一个轮心 —— 视觉上"轮胎消失"。
 			   不传名字让引擎自动分配唯一名。 */
@@ -333,11 +353,12 @@ void URX7AutoPilot::InstallRX7Visual(APawn* Pawn)
 		else
 		{
 			C->SetupAttachment(RX7VisualRoot);
-			C->SetRelativeLocation(FVector::ZeroVector);
+			C->SetRelativeLocation(FVector(0.f, 0.f, ZOffset));
 			C->SetRelativeRotation(VisualYaw);
 		}
 		C->RegisterComponent();
 		RX7VisualComps.Add(C);
+		Out.Add(C);
 		/* 车损视觉：车身件建动态材质实例，撞击后按损伤变暗。
 		   轮胎本来就是黑色，变暗看不出来，不建。 */
 		if (!bWheel)
@@ -352,28 +373,56 @@ void URX7AutoPilot::InstallRX7Visual(APawn* Pawn)
 			RX7WheelComps.Add(C);
 		}
 	};
+	auto AddFD = [&](const TCHAR* Name, bool bWheel)
+	{
+		AddPart(FDDir, 0.f, Name, bWheel, RX7FDComps);
+	};
+	auto AddFC = [&](const TCHAR* Name, bool bWheel)
+	{
+		AddPart(FCDir, FCGroundOffset, Name, bWheel, RX7FCComps);
+	};
 
 	/* FD3S 车身：主车壳 + 引擎盖 + 玻璃 + 尾翼 + 排气，全部装齐
 	   （名字是 UE Interchange 导入时长名截断后的规范名，见 导入FD3S车模.json） */
-	AddPart(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_body_n_0"), false);
-	AddPart(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_body_n_ref_AeroMa"), false);
-	AddPart(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_body_n_ref_AeroM"), false);
-	AddPart(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_bonnet_0"), false);
-	AddPart(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_bonnet_ref_0"), false);
-	AddPart(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_punch_eff_num_in"), false);
-	AddPart(TEXT("glass_003_glass_0"), false);
-	AddPart(TEXT("glass_003_lightglass_0"), false);
-	AddPart(TEXT("glass_003_muf_0"), false);
+	AddFD(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_body_n_0"), false);
+	AddFD(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_body_n_ref_AeroMa"), false);
+	AddFD(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_body_n_ref_AeroM"), false);
+	AddFD(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_bonnet_0"), false);
+	AddFD(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_bonnet_ref_0"), false);
+	AddFD(TEXT("glass_003_MAZDA_FD3S_RX-7_R_Stinger_Prototype_punch_eff_num_in"), false);
+	AddFD(TEXT("glass_003_glass_0"), false);
+	AddFD(TEXT("glass_003_lightglass_0"), false);
+	AddFD(TEXT("glass_003_muf_0"), false);
 
 	/* 四轮：每轮 rim + 胎面（origin Y=+133 前轮 / -110 后轮，X=±87） */
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_001__rim_0"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_001_MAZDA_FD3S_RX-7_R_St"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_002__rim_0_001"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_002_MAZDA_FD3S_RX-7_R_S"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__001__rim_0"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__001_MAZDA_FD3S_RX-7_"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__002__rim_0"), true);
-	AddPart(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__002_MAZDA_FD3S_RX-7_"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_001__rim_0"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_001_MAZDA_FD3S_RX-7_R_St"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_002__rim_0_001"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH_002_MAZDA_FD3S_RX-7_R_S"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__001__rim_0"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__001_MAZDA_FD3S_RX-7_"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__002__rim_0"), true);
+	AddFD(TEXT("MAZDA_FD3S_RX-7_R_Stinger_Prototype_WH__2__002_MAZDA_FD3S_RX-7_"), true);
+
+	/* ★ 2.2.0 与 HTML 同步 G 键 FD/FC 双车型：FC 车身+玻璃+四轮全装好，
+	   默认隐藏；G 按钮只切可见性，不动 Chaos 物理，手感两车型完全一致。 */
+	AddFC(TEXT("Object_4"), false);
+	AddFC(TEXT("Object_5"), false);
+	AddFC(TEXT("Object_6"), false);
+	AddFC(TEXT("Object_7"), false);
+	AddFC(TEXT("Object_8"), false);
+	AddFC(TEXT("Object_9"), false);
+	AddFC(TEXT("Object_10"), false);
+	AddFC(TEXT("Object_11"), false);
+	AddFC(TEXT("Object_19"), true);
+	AddFC(TEXT("Object_20"), true);
+	AddFC(TEXT("Object_24"), true);
+	AddFC(TEXT("Object_25"), true);
+	AddFC(TEXT("Object_27"), true);
+	AddFC(TEXT("Object_28"), true);
+	AddFC(TEXT("Object_30"), true);
+	AddFC(TEXT("Object_31"), true);
+	SetCarKind(CarKind);
 
 	/* 模板 SKM_SportsCar 只隐藏不销毁：Chaos 车轮射线/骨骼仍依赖它 */
 	TInlineComponentArray<USkeletalMeshComponent*> Skels(Pawn);
@@ -400,6 +449,7 @@ void URX7AutoPilot::InstallRX7Visual(APawn* Pawn)
 		C2->SetCastShadow(false);
 	}
 	AlignRX7VisualToGround(Pawn);
+	InstallCarLights(Pawn, VisualYaw);
 	UE_LOG(LogTemp, Warning, TEXT("RX7VIS installed parts=%d wheels=%d offsetZ=%.1f"),
 		RX7VisualComps.Num(), RX7WheelComps.Num(),
 		RX7VisualRoot ? RX7VisualRoot->GetRelativeLocation().Z : 0.f);
@@ -437,6 +487,165 @@ void URX7AutoPilot::AlignRX7VisualToGround(APawn* Pawn)
 	   所以车模相对 Pawn 不能做任何额外抬升。实测旧的 +200cm 会让轮底悬空约 90cm，
 	   而按隐藏绿板(Z≈0)反算偏移会让车沉进沥青；唯一正确值是 0。 */
 	RX7VisualRoot->SetRelativeLocation(FVector::ZeroVector);
+}
+
+/* -------------------------------------------------------------------------
+ * 2.2.0 与 HTML 同步的视觉功能：G 车型 / 车灯 / 漂移胎痕
+ * ------------------------------------------------------------------------- */
+void URX7AutoPilot::SetCarKind(int32 Kind)
+{
+	CarKind = Kind ? 1 : 0;
+	for (UStaticMeshComponent* C : RX7FDComps)
+	{
+		if (!C) continue;
+		C->SetVisibility(CarKind == 0, false);
+		C->SetHiddenInGame(CarKind != 0, false);
+	}
+	for (UStaticMeshComponent* C : RX7FCComps)
+	{
+		if (!C) continue;
+		C->SetVisibility(CarKind == 1, false);
+		C->SetHiddenInGame(CarKind != 1, false);
+	}
+	if (WebUI)
+	{
+		const FString Js = FString::Printf(
+			TEXT("try{document.getElementById('bCar').innerHTML='<b>G</b>车型 %s';}catch(e){}"),
+			CarKind == 0 ? TEXT("FD") : TEXT("FC"));
+		WebUI->Exec(Js);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("RX7KEY G car=%s fd=%d fc=%d"),
+		CarKind == 0 ? TEXT("FD3S") : TEXT("FC"),
+		RX7FDComps.Num(), RX7FCComps.Num());
+}
+
+void URX7AutoPilot::InstallCarLights(APawn* Pawn, const FRotator& VisualYaw)
+{
+	if (!Pawn || !RX7VisualRoot || RX7Headlights.Num() > 0)
+	{
+		return;
+	}
+	/* GLB 局部：车头 +Y≈205cm，车尾 -Y≈-215cm，灯高 Z≈62cm。
+	   VisualYaw(-90°) 把 GLB +Y 转成 UE +X；灯锥默认沿组件 +X 发射。 */
+	for (float X : { -62.f, 62.f })
+	{
+		USpotLightComponent* L = NewObject<USpotLightComponent>(Pawn);
+		L->SetupAttachment(RX7VisualRoot);
+		L->SetRelativeLocation(VisualYaw.RotateVector(FVector(X, 205.f, 62.f)));
+		L->SetRelativeRotation(FRotator(-4.f, -90.f, 0.f));
+		L->SetInnerConeAngle(10.f);
+		L->SetOuterConeAngle(26.f);
+		L->SetAttenuationRadius(9000.f);
+		L->SetIntensity(0.f);
+		L->SetCastShadows(false);
+		L->RegisterComponent();
+		RX7Headlights.Add(L);
+	}
+	for (float X : { -70.f, 70.f })
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(Pawn);
+		L->SetupAttachment(RX7VisualRoot);
+		L->SetRelativeLocation(VisualYaw.RotateVector(FVector(X, -215.f, 60.f)));
+		L->SetLightColor(FLinearColor(1.f, 0.04f, 0.02f));
+		L->SetAttenuationRadius(600.f);
+		L->SetIntensity(0.f);
+		L->SetCastShadows(false);
+		L->RegisterComponent();
+		RX7Taillights.Add(L);
+	}
+}
+
+void URX7AutoPilot::UpdateCarLights(float BrakeInput)
+{
+	/* HTML timeIdx 0=清晨 1=正午 2=黄昏，清晨/黄昏亮灯；
+	   UE LightIdx 0=正午 1=黄昏 2=清晨，所以 1/2 亮、0 灭。 */
+	const bool bOn = (LightIdx == 1 || LightIdx == 2);
+	for (UActorComponent* C : RX7Headlights)
+	{
+		if (USpotLightComponent* L = Cast<USpotLightComponent>(C))
+		{
+			L->SetIntensity(bOn ? 18000.f : 0.f);
+		}
+	}
+	for (UActorComponent* C : RX7Taillights)
+	{
+		if (UPointLightComponent* L = Cast<UPointLightComponent>(C))
+		{
+			const bool bBraking = BrakeInput > 0.2f;
+			L->SetIntensity(bBraking ? 9.f : (bOn ? 2.5f : 0.f));
+		}
+	}
+}
+
+void URX7AutoPilot::InitSkidMarks()
+{
+	if (SkidActor || !GetWorld())
+	{
+		return;
+	}
+	AActor* A = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(),
+		FVector::ZeroVector, FRotator::ZeroRotator);
+	if (!A)
+	{
+		return;
+	}
+	USceneComponent* SkidRoot = NewObject<USceneComponent>(A);
+	A->SetRootComponent(SkidRoot);
+	SkidRoot->RegisterComponent();
+	SkidActor = A;
+
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/Engine/EngineMaterials/DefaultMaterial.DefaultMaterial"));
+	UMaterialInstanceDynamic* SkidMat = BaseMat
+		? UMaterialInstanceDynamic::Create(BaseMat, A) : nullptr;
+	if (SkidMat)
+	{
+		SkidMat->SetVectorParameterValue(TEXT("Base Color"), FLinearColor(0.02f, 0.02f, 0.02f, 1.f));
+	}
+	for (int32 i = 0; i < 180; ++i)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+		C->SetupAttachment(SkidRoot);
+		if (Cube) C->SetStaticMesh(Cube);
+		if (SkidMat) C->SetMaterial(0, SkidMat);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetRelativeScale3D(FVector(0.9f, 0.24f, 0.02f)); // 90cm x 24cm x 2cm
+		C->SetCastShadow(false);
+		C->SetHiddenInGame(true, false);
+		C->SetVisibility(false, false);
+		C->RegisterComponent();
+		SkidComps.Add(C);
+	}
+	UE_LOG(LogTemp, Warning, TEXT("RX7SKID pool=%d"), SkidComps.Num());
+}
+
+void URX7AutoPilot::DropSkidMarks(const FVector& Loc, float YawDeg)
+{
+	if (SkidComps.Num() == 0)
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastSkidDropTime < 0.06)
+	{
+		return; // ~16Hz，与 HTML InstancedMesh 节奏一致
+	}
+	LastSkidDropTime = Now;
+
+	const float Yaw = FMath::DegreesToRadians(YawDeg);
+	const FVector Fwd(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.f);
+	const FVector Right(-FMath::Sin(Yaw), FMath::Cos(Yaw), 0.f);
+	const FVector Base = Loc + FVector(0.f, 0.f, 7.f); // 与车轮最低点同高
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		UStaticMeshComponent* C = SkidComps[SkidIdx];
+		SkidIdx = (SkidIdx + 1) % SkidComps.Num();
+		C->SetWorldLocation(Base + Right * (75.f * Side));
+		C->SetWorldRotation(FRotator(0.f, YawDeg, 0.f));
+		C->SetHiddenInGame(false, false);
+		C->SetVisibility(true, false);
+	}
 }
 
 void URX7AutoPilot::ForceCamera()
@@ -626,10 +835,14 @@ void URX7AutoPilot::UpdateCameraMotion(float DeltaTime, float SpeedCmS, float St
 namespace
 {
 	/* 唯一的热键物理键表：UE 轮询、HTML 回传去重都用它。 */
-	const FKey GRX7Hotkeys[8] = {
+	/* 与 HTML 版帮助页一致：P/C/T/M/G/L/R/H + N/F/Y/B。 */
+	const FKey GRX7Hotkeys[12] = {
 		EKeys::P, EKeys::C, EKeys::T, EKeys::M,
-		EKeys::G, EKeys::L, EKeys::R, EKeys::H
+		EKeys::G, EKeys::L, EKeys::R, EKeys::H,
+		EKeys::N, EKeys::F, EKeys::Y, EKeys::B
 	};
+	bool bRainFx = false;
+	bool bBloomFx = false;
 }
 
 int32 URX7AutoPilot::HotkeyIndexFromChar(TCHAR Ch)
@@ -644,6 +857,10 @@ int32 URX7AutoPilot::HotkeyIndexFromChar(TCHAR Ch)
 	case TEXT('L'): return 5;
 	case TEXT('R'): return 6;
 	case TEXT('H'): return 7;
+	case TEXT('N'): return 8;
+	case TEXT('F'): return 9;
+	case TEXT('Y'): return 10;
+	case TEXT('B'): return 11;
 	default: return INDEX_NONE;
 	}
 }
@@ -730,8 +947,8 @@ void URX7AutoPilot::DispatchKey(int32 KeyIdx, bool bDown)
 		}
 		UE_LOG(LogTemp, Warning, TEXT("RX7KEY M sound=%d"), bEngineSound ? 1 : 0);
 		break;
-	case 4: // G 车型（目前只有 FC）
-		UE_LOG(LogTemp, Warning, TEXT("RX7KEY G car: only FC body available"));
+	case 4: // G 车型：与 HTML 一样在 FD3S / FC 间切换
+		SetCarKind(CarKind == 0 ? 1 : 0);
 		break;
 	case 5: // L 自学习面板，不是开关训练
 		if (FPlatformTime::Seconds() - LastUiKeyTime[5] < 0.6)
@@ -758,6 +975,45 @@ void URX7AutoPilot::DispatchKey(int32 KeyIdx, bool bDown)
 			WebUI->Exec(TEXT("try{RX7UI.toggle('help');}catch(e){}"));
 		}
 		UE_LOG(LogTemp, Warning, TEXT("RX7KEY H help toggle"));
+		break;
+	case 8: // N 联机面板
+		if (FPlatformTime::Seconds() - LastUiKeyTime[8] < 0.6)
+		{
+			break;
+		}
+		if (WebUI)
+		{
+			WebUI->Exec(TEXT("try{RX7UI.toggle('netPanel');}catch(e){}"));
+		}
+		UE_LOG(LogTemp, Warning, TEXT("RX7KEY N net panel"));
+		break;
+	case 9: // F 画质 / 地形面板
+		if (FPlatformTime::Seconds() - LastUiKeyTime[9] < 0.6)
+		{
+			break;
+		}
+		if (WebUI)
+		{
+			WebUI->Exec(TEXT("try{RX7UI.toggle('fxPanel');}catch(e){}"));
+		}
+		UE_LOG(LogTemp, Warning, TEXT("RX7KEY F fx panel"));
+		break;
+	case 10: // Y 雨效（CEF 轻量雨幕，不抢 3D 物理）
+		bRainFx = !bRainFx;
+		if (WebUI)
+		{
+			WebUI->Exec(FString::Printf(TEXT("try{RX7UI.set('rainFx',%s);}catch(e){}"),
+				bRainFx ? TEXT("true") : TEXT("false")));
+		}
+		UE_LOG(LogTemp, Warning, TEXT("RX7KEY Y rain=%d"), bRainFx ? 1 : 0);
+		break;
+	case 11: // B 泛光：运行时开关，默认关以保持 60FPS
+		bBloomFx = !bBloomFx;
+		if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.Bloom")))
+		{
+			CVar->Set(bBloomFx ? 1 : 0);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("RX7KEY B bloom=%d"), bBloomFx ? 1 : 0);
 		break;
 	default:
 		break;
@@ -1065,6 +1321,24 @@ void URX7AutoPilot::HandleUICommand(const FString& Cmd)
 		return;
 	}
 
+	/* 「载入最优」：CEF 侧 RX7Auto 可能通过七算法/后台进化得到新的 5 参数，
+	   这里把这 5 个 UE 真正能驱动的值写回自学习器，按钮不再是空实现。 */
+	if (Cmd.StartsWith(TEXT("applyBest:")))
+	{
+		TArray<FString> V;
+		Cmd.Mid(10).ParseIntoArray(V, TEXT(","), true);
+		if (V.Num() >= 5 && Learner)
+		{
+			Learner->ApplyExternalBest(
+				FCString::Atof(*V[0]), FCString::Atof(*V[1]), FCString::Atof(*V[2]),
+				FCString::Atof(*V[3]), FCString::Atof(*V[4]),
+				BgGen, BgBest, BgApplied);
+			UE_LOG(LogTemp, Warning, TEXT("RX7UI applyBest VMAX=%.3f BRK=%.3f"),
+				FCString::Atof(*V[0]), FCString::Atof(*V[1]));
+		}
+		return;
+	}
+
 	/* 通道二：HTML UI 的 keydown/keyup（CEF 抢走键盘焦点时的兜底）。
 	   和 UE 通道一起汇入 DispatchKey，按 120ms 窗口去重。 */
 	if (Cmd.StartsWith(TEXT("key_")) || Cmd.StartsWith(TEXT("keyup_")))
@@ -1099,9 +1373,23 @@ void URX7AutoPilot::HandleUICommand(const FString& Cmd)
 	{
 		if (Learner) { Learner->ResetToFactory(); }
 	}
-	else if (Cmd == TEXT("applyBest") || Cmd == TEXT("factory"))
+	else if (Cmd == TEXT("factory"))
 	{
-		/* 出厂参数即当前最优；rebuild 时同步 */
+		if (Learner)
+		{
+			Learner->ResetToFactory();
+		}
+		UE_LOG(LogTemp, Warning, TEXT("RX7UI factory params restored"));
+	}
+	else if (Cmd == TEXT("fxRain") || Cmd == TEXT("fxRainBtn"))
+	{
+		DispatchKey(10, true);
+		DispatchKey(10, false);
+	}
+	else if (Cmd == TEXT("fxBloom") || Cmd == TEXT("fxBloomBtn"))
+	{
+		DispatchKey(11, true);
+		DispatchKey(11, false);
 	}
 	else if (Cmd == TEXT("bView"))
 	{
@@ -1125,7 +1413,7 @@ void URX7AutoPilot::HandleUICommand(const FString& Cmd)
 	}
 	else if (Cmd == TEXT("bCar"))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("RX7UI car: only FC body available"));
+		SetCarKind(CarKind == 0 ? 1 : 0);
 	}
 	UE_LOG(LogTemp, Warning, TEXT("RX7UI cmd handled: %s"), *Cmd);
 }
@@ -1210,6 +1498,9 @@ void URX7AutoPilot::ApplyLightPreset(int32 Idx)
 void URX7AutoPilot::ResetToStart()
 {
 	LastIdx = 0;
+	PhysTrackIdx = 0;
+	PhysAx = 0.f;
+	PhysAy = 0.f;
 	APawn* Pawn = Cast<APawn>(GetOwner());
 	if (Pawn && GRX7TrackNum > 0)
 	{
@@ -1638,6 +1929,184 @@ float URX7AutoPilot::ClampToGuardRail(APawn* Pawn, int32& OutSide, float& OutFro
 	return Impact;
 }
 
+/* -------------------------------------------------------------------------
+ * HTML rx7PhysicsStep() -> Chaos 桥接层
+ * 水平速度/横摆由同源纯函数模型推进，Z 与地面碰撞继续交给 Chaos：
+ * 不再靠 Chaos 默认轮胎模型猜手感，而是直接复现 Pacejka + 载荷转移 +
+ * 横摆阻尼 + 爆胎/车损口径。代码与 src/auto-core.js 逐条对应。
+ * ------------------------------------------------------------------------- */
+void URX7AutoPilot::ApplyHTMLPhysicsBridge(float DeltaTime,
+                                           UChaosWheeledVehicleMovementComponent* Mov,
+                                           bool bAutoDrive)
+{
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!Pawn || !Mov)
+	{
+		return;
+	}
+	UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Pawn->GetRootComponent());
+	if (!Root)
+	{
+		return;
+	}
+
+	const float DT = FMath::Clamp(DeltaTime, 0.f, 0.05f);
+	if (DT <= SMALL_NUMBER)
+	{
+		return;
+	}
+
+	const FVector Vel = Root->GetPhysicsLinearVelocity();
+	const FRotator Rot = Pawn->GetActorRotation();
+	const FMatrix Axes = FRotationMatrix(Rot);
+	const FVector Fwd = Axes.GetUnitAxis(EAxis::X);
+	const FVector Right = Axes.GetUnitAxis(EAxis::Y);
+	float Vx = FMath::Max(0.f, FVector::DotProduct(Vel, Fwd) / 100.f);   // m/s
+	float Vy = FVector::DotProduct(Vel, Right) / 100.f;                   // m/s
+	float Yaw = FMath::DegreesToRadians(Rot.Yaw);
+	float YawRate = FMath::DegreesToRadians(Root->GetPhysicsAngularVelocityInDegrees().Z);
+	const float MoveYaw = FMath::Atan2(FVector::DotProduct(Vel, Right),
+	                                   FVector::DotProduct(Vel, Fwd));
+
+	/* offTrack / 赛道切线：与 HTML 的 6.6m 判据和 yawGap 保护同源 */
+	bool bOffTrack = false;
+	float TangentYaw = Yaw;
+	if (GRX7TrackNum >= 2)
+	{
+		const FVector Loc = Pawn->GetActorLocation();
+		PhysTrackIdx = FindNearest(Loc.X, Loc.Y, PhysTrackIdx);
+		const int32 K = PhysTrackIdx;
+		const int32 K2 = (K + 1) % GRX7TrackNum;
+		const float DX = GRX7Track[K2].X - GRX7Track[K].X;
+		const float DY = GRX7Track[K2].Y - GRX7Track[K].Y;
+		const float Seg2 = DX * DX + DY * DY;
+		if (Seg2 > 0.1f)
+		{
+			const float T = FMath::Clamp(((Loc.X - GRX7Track[K].X) * DX +
+			                              (Loc.Y - GRX7Track[K].Y) * DY) / Seg2, 0.f, 1.f);
+			const float EX = Loc.X - (GRX7Track[K].X + DX * T);
+			const float EY = Loc.Y - (GRX7Track[K].Y + DY * T);
+			const float Seg = FMath::Sqrt(Seg2);
+			const float LatCm = EX * (-DY / Seg) + EY * (DX / Seg);
+			bOffTrack = FMath::Abs(LatCm) > 660.f;
+		}
+		TangentYaw = FMath::Atan2(GRX7Track[K].TY, GRX7Track[K].TX);
+	}
+
+	/* ESC 失稳只切油刹车，不夺转向权；掉头保护只压横摆。 */
+	float Throttle = Mov->GetThrottleInput();
+	float Brake = Mov->GetBrakeInput();
+	const bool bHandbrake = Mov->GetHandbrakeInput();
+	if (bAutoDrive)
+	{
+		if (Vx > RX7AutoParams::SlipSpeedGate &&
+		    FMath::Abs(WrapAngle(Yaw - MoveYaw)) > RX7AutoParams::SlipThreshold)
+		{
+			Throttle = 0.f;
+			Brake = 1.f;
+		}
+		if (FMath::Abs(WrapAngle(TangentYaw - Yaw)) > RX7AutoParams::YawGapThreshold)
+		{
+			YawRate *= RX7AutoParams::YawGapDamp;
+		}
+	}
+
+	/* 车损/爆胎口径与 HTML 完全一致 */
+	const float Damage = FMath::Clamp(CarDamage / 100.f, 0.f, 1.f);
+	const float PowerScale = 1.f - 0.30f * Damage;
+	const float GripScale = (1.f - 0.15f * Damage) * FMath::Clamp(TireGrip, 0.35f, 1.f);
+	const float Vmax = 78.f * (1.f - 0.20f * Damage) * FMath::Clamp(TireVmaxScale, 0.6f, 1.f);
+	const float TireDrag = FMath::Max(0.f, TireDragN);
+
+	/* UE 的 steer 正=右，Pacejka 里 wheelAng 也取正=右（HTML 的负号来自坐标系差异） */
+	const float Steer = Mov->GetSteeringInput();
+	const float WheelAng = Steer * (0.38f / (1.f + Vx * 0.022f));
+
+	auto TireForce = [](float Alpha, float Load, float Mu) -> float
+	{
+		constexpr float B = 8.6f;
+		constexpr float C = 1.42f;
+		const float Cap = Mu * Load;
+		return FMath::Clamp(Cap * FMath::Sin(C * FMath::Atan(B * Alpha)), -Cap, Cap);
+	};
+
+	constexpr float M = 1240.f;
+	constexpr float G = 9.81f;
+	constexpr float LF = 1.30f;
+	constexpr float LR = 1.32f;
+	constexpr float HCG = 0.46f;
+	constexpr float IZ = 1950.f;
+	constexpr float ENGINE = 13200.f;
+	constexpr float BRAKE = 9800.f;
+	constexpr float DRAG_K = 0.42f;
+	constexpr float ROLL = 150.f;
+
+	const int32 Sub = DT > 0.03f ? 2 : 1;
+	const float H = DT / Sub;
+	for (int32 It = 0; It < Sub; ++It)
+	{
+		const float BaseMu = bOffTrack ? 0.52f : (bHandbrake ? 0.88f : 1.12f);
+		const float TotalN = M * G + DRAG_K * 0.28f * Vx * Vx;
+		float Wf = TotalN * LR / (LF + LR);
+		float Wr = TotalN * LF / (LF + LR);
+		const float DWLong = FMath::Clamp(M * PhysAx * HCG / (LF + LR),
+		                                  -0.42f * M * G, 0.42f * M * G);
+		Wf = FMath::Clamp(Wf - DWLong, 700.f, M * G * 1.6f);
+		Wr = FMath::Clamp(Wr + DWLong, 700.f, M * G * 1.6f);
+		const float LatLoad = FMath::Clamp(FMath::Abs(PhysAy) / G, 0.f, 1.25f);
+		float Mu = BaseMu * (1.f - 0.09f * LatLoad) * GripScale;
+		if (bHandbrake)
+		{
+			Mu *= 0.66f;
+		}
+
+		const float SafeV = FMath::Max(Vx, 2.4f);
+		const float AlphaF = WheelAng - FMath::Atan2(Vy + LF * YawRate, SafeV);
+		const float AlphaR = -FMath::Atan2(Vy - LR * YawRate, SafeV);
+		const float FyF = TireForce(AlphaF, Wf, Mu);
+		const float FyR = TireForce(AlphaR, Wr, Mu * (bHandbrake ? 0.55f : 1.f));
+
+		float FxF = Throttle * ENGINE * PowerScale *
+		            (1.f - FMath::Pow(FMath::Clamp(Vx / Vmax, 0.f, 1.f), 1.7f));
+		float FxR = Vx > 0.3f ? -Brake * BRAKE : 0.f;
+		if (bHandbrake)
+		{
+			FxR -= 2400.f;
+		}
+		const float CornerDrag = FMath::Min(2600.f, FMath::Abs(YawRate) * Vx * 62.f);
+		const float Fx = FxF + FxR - DRAG_K * Vx * Vx - ROLL -
+		                 CornerDrag - TireDrag - (bOffTrack ? 1800.f : 0.f);
+
+		PhysAx = Fx / M + Vy * YawRate;
+		PhysAy = (FyF + FyR) / M - Vx * YawRate;
+		Vx = FMath::Clamp(Vx + PhysAx * H, 0.f, Vmax);
+		Vy += PhysAy * H;
+		YawRate += (LF * FyF - LR * FyR) / IZ * H;
+		if (bAutoDrive)
+		{
+			const float SlipMag = FMath::Abs(WrapAngle(Yaw - MoveYaw));
+			const float YawDamp = SlipMag > RX7AutoParams::SlipDampThreshold
+				? RX7AutoParams::YawDampBase +
+				  (SlipMag - RX7AutoParams::SlipDampThreshold) * RX7AutoParams::YawDampGain
+				: RX7AutoParams::YawDampBase;
+			YawRate -= YawRate * YawDamp * H;
+			YawRate = FMath::Clamp(YawRate, -RX7AutoParams::YawRateLimit,
+			                                RX7AutoParams::YawRateLimit);
+		}
+		YawRate = FMath::Clamp(YawRate, -2.9f, 2.9f);
+	}
+	YawRate = FMath::Clamp(YawRate + TirePull * DT, -2.9f, 2.9f);
+	/* 胎痕判据与 HTML render-boost::update 的 slip>2.6 & speed>5 同源 */
+	LastSlipMps = FMath::Abs(Vy) + FMath::Abs(YawRate) * 1.2f;
+
+	/* 只改水平速度与 Z 轴角速度；Z 线速度和车身 X/Y 角速度继续交给 Chaos。 */
+	const FVector NewV = Fwd * (Vx * 100.f) + Right * (Vy * 100.f);
+	Root->SetPhysicsLinearVelocity(FVector(NewV.X, NewV.Y, Vel.Z));
+	FVector Ang = Root->GetPhysicsAngularVelocityInDegrees();
+	Ang.Z = FMath::RadiansToDegrees(YawRate);
+	Root->SetPhysicsAngularVelocityInDegrees(Ang);
+}
+
 void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
                                   FActorComponentTickFunction* ThisTickFunction)
 {
@@ -1763,8 +2232,23 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 		PushUIState(HLoc, HSpd);
 	}
 
+	/* 车灯：黄昏/清晨自动亮，刹车时尾灯加亮；与 HTML render-boost 同源 */
+	UpdateCarLights(Mov->GetBrakeInput());
+	auto MaybeDropSkid = [&]()
+	{
+		/* HTML 判据 slip>2.6m/s、speed>5m/s；贴地才留痕，飞起来不画。 */
+		if (LastSlipMps > 2.6f && FrameSpeed > 500.f &&
+		    FMath::Abs(Pawn->GetVelocity().Z) < 200.f)
+		{
+			DropSkidMarks(Pawn->GetActorLocation(), Pawn->GetActorRotation().Yaw);
+		}
+	};
+
 	if (!bEnabled || GRX7TrackNum < 2)
 	{
+		/* 手动模式同样享受 HTML 同款轮胎/载荷/横摆手感 */
+		ApplyHTMLPhysicsBridge(DeltaTime, Mov, false);
+		MaybeDropSkid();
 		return;
 	}
 
@@ -1919,4 +2403,8 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 			GEngine->AddOnScreenDebugMessage(88231, 0.5f, FColor::Cyan, Msg);
 		}
 	}
+
+	/* 自驾闭环最后一步：把本次控制输入喂给 HTML 同源物理桥接层 */
+	ApplyHTMLPhysicsBridge(DeltaTime, Mov, true);
+	MaybeDropSkid();
 }

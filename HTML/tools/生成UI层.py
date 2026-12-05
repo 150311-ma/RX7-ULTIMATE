@@ -131,9 +131,14 @@ LEARN_BOUNDS = (
 learn_block = (
     read_src('feedback.js') + '\n' +
     read_src('autopilot.js') + '\n' + LEARN_BOUNDS +
+    # 12-05 补齐：HTML 的七算法库与选择器此前只进 dist/index.html，没进 UE CEF，
+    # 导致 UE 面板看不到算法、自动驾驶也不会按工况换算法。这里与 HTML 同源注入。
+    read_src('算法库.js') + '\n' +
+    read_src('算法选择器.js') + '\n' +
     'var RX7_CORE_SRC = ' + json.dumps(read_src('auto-core.js'), ensure_ascii=False) + ';\n' +
     'var RX7_WORKER_SRC = ' + json.dumps(read_src('auto-trainer-worker.js'), ensure_ascii=False) + ';\n' +
     read_src('auto-trainer.js') + '\n' +
+    read_src('ai-panel.js') + '\n' +
     read_src('ue-network.js') + '\n'
 )
 
@@ -276,6 +281,10 @@ function render() {
   setText('aiBgAlgo', state.bgAlgo || '狂飙 · 激进进化策略');
   setText('aiBgMode', state.bgMode || '—');
   setText('aiBgAction', state.bgAction || '启动中…');
+  /* HTML 同款自学习面板：收敛曲线 + 34 行参数表 + 算法选择按钮。
+     ai-panel.js 的 init() 会重复绑定 L / bAI，这里只调 render，绑定仍走 UE 通道。 */
+  if (typeof RX7AIPanel !== 'undefined') { try { RX7AIPanel.render(); } catch (e) {} }
+  if (typeof RX7Algo !== 'undefined') { try { RX7Algo.render(); } catch (e) {} }
 
   /* 联机面板：CEF 客户端才是真实连接源，UE 推送只负责本地车位 */
   if (typeof RX7UENet !== 'undefined') {
@@ -305,7 +314,9 @@ window.RX7UI = {
     e.classList.toggle('on'); return e.classList.contains('on');
   },
   open: function (id) { var e = $(id); if (e) e.classList.add('on'); },
-  close: function (id) { var e = $(id); if (e) e.classList.remove('on'); }
+  close: function (id) { var e = $(id); if (e) e.classList.remove('on'); },
+  /* Y 雨效：C++ 只负责状态和 CVar，这里切一层轻量 CEF 雨幕，不抢 3D 焦点 */
+  set: function (id, on) { var e = $(id); if (e) e.style.display = on ? 'block' : 'none'; }
 };
 
 /* ===== 缩放对齐 HTML =====
@@ -329,10 +340,11 @@ window.RX7Command = sendCmd;
    经 rx7cmd:// 回传 UE，与 UE 通道汇入同一个 DispatchKey，按时间窗/物理键去重，
    不会双触发。输入框聚焦时不拦截，保证联机聊天/房间号能正常打字。 */
 var RX7_KEYMAP = { KeyP: 'P', KeyC: 'C', KeyT: 'T', KeyM: 'M',
-                   KeyG: 'G', KeyL: 'L', KeyR: 'R', KeyH: 'H' };
-/* L/H 面板由 UI 自己切最可靠：CEF 拿到键就直接切，并告诉 UE 别再 Exec 一次。
-   UE 视口拿到键时 HTML 收不到，仍由 C++ 的 DispatchKey 负责。 */
-var RX7_PANEL_KEYS = { KeyL: 'aiPanel', KeyH: 'help' };
+                   KeyG: 'G', KeyL: 'L', KeyR: 'R', KeyH: 'H',
+                   KeyN: 'N', KeyF: 'F', KeyY: 'Y', KeyB: 'B' };
+/* L/H/N/F 面板由 UI 自己切最可靠：CEF 拿到键就直接切，并告诉 UE 别再 Exec 一次。
+   Y/B 是效果开关，交给 C++ 切状态后再回调 RX7UI.set / 控制台变量。 */
+var RX7_PANEL_KEYS = { KeyL: 'aiPanel', KeyH: 'help', KeyN: 'netPanel', KeyF: 'fxPanel' };
 function rx7Typing(e) {
   var t = e.target;
   return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
@@ -361,9 +373,19 @@ if ($('bFx')) $('bFx').onclick = function () { panelToggle('fxPanel'); };
 if ($('bAI')) $('bAI').onclick = function () { panelToggle('aiPanel'); };
 if ($('bHelp')) $('bHelp').onclick = function () { panelToggle('help'); };
 if ($('aiToggle')) $('aiToggle').onclick = function () { sendCmd('toggleLearn'); };
-if ($('aiBest2')) $('aiBest2').onclick = function () { sendCmd('applyBest'); };
-if ($('aiApply')) $('aiApply').onclick = function () { sendCmd('factory'); };
+if ($('aiBest2')) $('aiBest2').onclick = function () {
+  var q = (typeof RX7Auto !== 'undefined') ? RX7Auto.get() : {};
+  RX7Auto && RX7Auto.applyBest && RX7Auto.applyBest();
+  sendCmd('applyBest:' + [q.VMAX, q.BRK, q.cornerScale, q.sgNum, q.kLatBase].join(','));
+};
+if ($('aiApply')) $('aiApply').onclick = function () {
+  RX7Auto && RX7Auto.set && RX7Auto.set(RX7Auto.defaults());
+  sendCmd('factory');
+};
 if ($('aiReset')) $('aiReset').onclick = function () { sendCmd('resetLearn'); };
+/* 12-05 补齐：HTML 同款 Y 雨效 / B 泛光按钮，UE 侧真开关 */
+if ($('fxRainBtn')) $('fxRainBtn').onclick = function () { sendCmd('fxRain'); };
+if ($('fxBloomBtn')) $('fxBloomBtn').onclick = function () { sendCmd('fxBloom'); };
 /* 工具按钮 -> 命令回调（UE 侧实现） */
 ['bView', 'bCar', 'bTime', 'bAuto', 'bSound', 'bReset', 'bRepair'].forEach(function (id) {
   var e = $(id);
@@ -513,6 +535,12 @@ body{pointer-events:none;}
 #loader,#loader *{pointer-events:auto !important;}
 /* 开始页要在 3D 画面之上，但 CSS 原版 z-index:20 已够；只需确保透明背景不挡 UE */
 #loader{background:rgba(4,10,16,.92) !important;}
+/* 12-05：HTML 有 3D 雨，UE 先用轻量 CEF 雨幕补齐 Y 键内容；只用背景位移，
+   不拦截鼠标，也不吃 3D 物理。 */
+#rainFx{position:fixed;inset:0;z-index:14;display:none;pointer-events:none;
+  background:repeating-linear-gradient(105deg,rgba(170,225,255,.28) 0 1px,transparent 1px 16px);
+  opacity:.5;animation:rx7RainMove .55s linear infinite}
+@keyframes rx7RainMove{from{background-position:0 0}to{background-position:-80px 220px}}
 .panel,#tools,#dash,#top,#mapBox,.btn,#help,#netPanel,#fxPanel,#aiPanel{pointer-events:auto;}
 /* 12-03：不再覆盖原版尺寸/字号。之前为了「1600x900 字号偏小」把 dial、
    minimap、按钮等整体放大，再叠 zoom=0.667，反而与 HTML 版越差越远。
@@ -521,6 +549,7 @@ body{pointer-events:none;}
 </head>
 <body>
 %s
+<div id="rainFx"></div>
 <script>
 var TRACK = %s;
 %s
