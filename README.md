@@ -3,7 +3,7 @@
 双版本驾驶模拟器仓库（HTML 轻量版 + 虚幻五写实版）：
 
 - `HTML/`：轻量网页版，版本 `1.1.1-R1`。唯一真相源是 `HTML/rx7_source.html`，构建产物是 `HTML/dist/index.html`。
-- `UE5/`：虚幻五写实版，版本 `2.3.0`。核心源码是 `UE5/Source/RX7Game/RX7AutoPilot.cpp/.h`，UI 层是 `UE5/Content/RX7UI/ui.html`。
+- `UE5/`：虚幻五写实版，版本 `2.3.1`。核心源码是 `UE5/Source/RX7Game/RX7AutoPilot.cpp/.h`，UI 层是 `UE5/Content/RX7UI/ui.html`。
 
 ## 功能基线
 
@@ -15,6 +15,7 @@
 - 性能基线：后台自学习泵降到 1 Hz、worker 预算 12 ms、UE CEF 不再重复 rAF 推进；UE 帧率上限 60 FPS。真树 HISM 增加 300 m 簇剔除后，同机由 31 FPS / GPU 99% 提升到 60 FPS / GPU 39%；内部分辨率回到 85%。Release v2.2.0 的 `RX7Game.data` 已包含这套优化。
 - UE 2.2.0 补齐 HTML 手感与内容：CEF 注入七算法库/选择器/AI 面板，热键扩到 P/C/T/M/G/L/R/H/N/F/Y/B；物理桥接层把 HTML `rx7PhysicsStep()` 的 Pacejka、载荷转移、横摆阻尼接入 Chaos；`G` 键真正切换 FD3S/FC 双车型；清晨/黄昏自动亮灯、刹车尾灯加亮；漂移按 HTML 同判据留胎痕。
 - UE 2.3.0 统一力学引擎手感：移除每帧对油门复利式乘衰减的旧车损代码，油门/刹车改为与 HTML `ctrl.thr/brk approach` 完全相同的速率（给油 3.2、松油 5.5、刹车 6.0、松刹车 8.0）；车损/爆胎对动力、抓地、极速、跑偏、HUD 与联机状态的影响全部清零，UE 不再是「上世纪老车」。
+- UE 2.3.1 修复手动模式物理 bug：2.3.0 把平滑后的油门写回 Chaos 输入，下一帧又读回来当 target，形成反馈回路导致油门卡死。现在桥接层只读成员 `SmoothedThrottle/SmoothedBrake`，Chaos 原始玩家输入不再被写回污染。
 
 ## 大文件说明
 

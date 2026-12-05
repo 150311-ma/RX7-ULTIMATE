@@ -1918,9 +1918,13 @@ void URX7AutoPilot::ApplyHTMLPhysicsBridge(float DeltaTime,
 		TangentYaw = FMath::Atan2(GRX7Track[K].TY, GRX7Track[K].TX);
 	}
 
-	/* ESC 失稳只切油刹车，不夺转向权；掉头保护只压横摆。 */
-	float Throttle = Mov->GetThrottleInput();
-	float Brake = Mov->GetBrakeInput();
+	/* ESC 失稳只切油刹车，不夺转向权；掉头保护只压横摆。
+	   ★ 2.3.1 修复：不再从 Mov->GetThrottleInput() 读油门/刹车。
+	   手动模式上一版把平滑后的值写回 Mov，下一帧又读回来当 target，
+	   形成反馈回路，油门会被卡在极小值（车几乎不动）。物理输入一律用
+	   已由手动/自驾两条路径更新好的成员 SmoothedThrottle/SmoothedBrake。 */
+	float Throttle = FMath::Clamp(SmoothedThrottle, 0.f, 1.f);
+	float Brake = FMath::Clamp(SmoothedBrake, 0.f, 1.f);
 	const bool bHandbrake = Mov->GetHandbrakeInput();
 	if (bAutoDrive)
 	{
@@ -2170,8 +2174,8 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 		const float BrkRate = BrkTarget > SmoothedBrake ? 6.0f : 8.0f;
 		SmoothedThrottle = Approach(SmoothedThrottle, ThrTarget, ThrRate, DeltaTime);
 		SmoothedBrake = Approach(SmoothedBrake, BrkTarget, BrkRate, DeltaTime);
-		Mov->SetThrottleInput(SmoothedThrottle);
-		Mov->SetBrakeInput(SmoothedBrake);
+		/* ★ 不要写回 Mov！否则下一帧 GetThrottleInput() 读到平滑值当 target，
+		   油门被反馈锁死。Chaos 原始输入保持玩家按键值，物理只走桥接层成员。 */
 		ApplyHTMLPhysicsBridge(DeltaTime, Mov, false);
 		MaybeDropSkid();
 		return;
