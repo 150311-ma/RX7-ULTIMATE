@@ -22,7 +22,7 @@ GitHub 单文件上限 100 MB，因此 UE5 的 414 MB 游戏数据包 `RX7Game.d
 - `RX7-Installer-2.1.0.exe`：虚幻五 2.1.0 图形化安装器（Release 附件用 ASCII 文件名，避免中文名被客户端改写）
 - 安装时把两者放在同一目录，双击安装器即可
 
-仓库内保留 `UE5/Installer/RX7安装程序.exe` 作为小体积安装器副本；桌面交付已改为中文：`旋七安装程序.exe`、`旋七游戏数据.data`、`旋七轻量版 1.1.1修订1.exe`、`旋七安卓版.apk`。Release 附件仍用 ASCII 文件名，这是 GitHub 对中文附件改名的限制，不属于交付端命名。
+仓库内保留 `UE5/Installer/UE版旋七安装程序.exe` 作为小体积安装器副本；桌面交付的程序一律带版本前缀：`UE版旋七驾驶.exe`、`UE版启动器.exe`、`UE版旋七安装程序.exe`、`HTML版旋七轻量版 1.1.1修订1.exe`、`HTML版旋七安装版 1.1.1修订1.exe`、`HTML版旋七安卓版.apk`、`HTML版旋七网页源码.html`。Release 附件仍用 ASCII 文件名，这是 GitHub 对中文附件改名的限制，不属于交付端命名。
 
 ## 关键路径
 
