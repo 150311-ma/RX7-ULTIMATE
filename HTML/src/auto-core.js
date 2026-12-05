@@ -98,17 +98,11 @@ function rx7AutoControl(car, ctrl, st, k, dt, AP, C) {
 function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
   var clamp = C.clamp, wrap = C.wrap, approach = C.approach;
   var V = RX7_VEH, spd = car.speed;
-  /* 车辆损毁（与 UE 版逐条同规格）：st.dmg 为 0..100 的损伤百分比。
-     离线仿真器不传该字段时 d=0，训练/评分行为完全不变。 */
-  var _d = Math.max(0, Math.min(100, st.dmg || 0)) / 100;
-  /* ★ 1.1.1R1 爆胎效果：离线仿真器不传这些字段时全是中性值，训练口径不变 */
-  var _tireGrip = clamp(st.tireGrip || 1, 0.35, 1);
-  var _tireDragN = Math.max(0, st.tireDragN || 0);
-  var _tireVmax = clamp(st.tireVmaxScale || 1, 0.6, 1);
-  var _tirePull = st.tirePull || 0;
-  var _powerScale = 1 - 0.30 * _d;
-  var _gripScale = (1 - 0.15 * _d) * _tireGrip;
-  var _vmax = V.maxSpeed * (1 - 0.20 * _d) * _tireVmax;
+  /* 车损/爆胎系统已移除：动力、抓地、极速、跑偏永远保持满值，
+     离线训练与游戏内手感使用同一条纯物理曲线，不再受碰撞状态污染。 */
+  var _powerScale = 1;
+  var _gripScale = 1;
+  var _vmax = V.maxSpeed;
 
   var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)
     ? 1.25 : (3.2 + Math.min(1.8, spd * 0.045));
@@ -147,7 +141,7 @@ function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
     var FxR = vx > 0.3 ? -ctrl.brk * V.brake : 0;
     if (ctrl.handbrake) FxR -= 2400;
     var cornerDrag = Math.min(2600, Math.abs(st.yawRate) * vx * 62);
-    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - _tireDragN - (st.offTrack ? 1800 : 0);
+    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - (st.offTrack ? 1800 : 0);
 
     var ax = Fx / m + vy * st.yawRate;
     var ay = (FyF + FyR) / m - vx * st.yawRate;
@@ -164,9 +158,6 @@ function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
     }
     st.yawRate = clamp(st.yawRate, -2.9, 2.9);
   }
-  /* 左右轮胎爆胎数量不等时的持续跑偏，方向与轮胎模块一致 */
-  st.yawRate = clamp(st.yawRate + _tirePull * dt, -2.9, 2.9);
-
   car.yaw += st.yawRate * dt;
   car.vx = vx; car.vy = vy;
   var wvx = Math.sin(car.yaw) * vx + Math.cos(car.yaw) * vy;

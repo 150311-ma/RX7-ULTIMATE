@@ -86,6 +86,8 @@ const CSS = `
 #dmgPartWrap b,#tireMsgWrap b,#handlingWrap b{font-weight:500;color:#d8fff7;flex:1}
 #dmgPartWrap b{color:#ffc9a8}
 #tireMsgWrap b.blown,#handlingWrap b.warn{color:#ff9f8f}
+/* 车损/爆胎系统已移除：旧 DOM 保留只为兼容存档，不再显示 */
+#dmgWrap,#dmgPartWrap,#tireWrap,#tireMsgWrap,#handlingWrap,#bRepair{display:none!important}
 /* ---- 自学习面板（苹方字体，与游戏 UI 一致）---- */
 #aiPanel{position:fixed;top:150px;right:18px;width:336px;max-height:80vh;overflow:auto;
   background:rgba(9,20,27,.95);border:1px solid rgba(140,220,215,.35);border-radius:10px;
@@ -123,7 +125,7 @@ sub('  <div class="btn" id="bHelp"><b>H</b>操作说明</div>',
 
 /* ---------- 4. 面板 HTML ---------- */
 const PANELS = `
-<div id="newBadge">旋七终极版 1.1.1修订1 · 物理增强 · 爆胎增强 · 联机 · 本机自学习</div>
+<div id="newBadge">旋七终极版 1.1.1修订1 · 竞速手感统一 · 物理增强 · 联机 · 本机自学习</div>
 <div class="panel" id="netPanel">
   <h3>多人联机</h3>
   <label>信令 / 中继服务器（WebSocket）</label>
@@ -225,9 +227,6 @@ const workerSrc = readMod('auto-trainer-worker.js');
 const core = [
   readMod('autopilot.js'),
   coreSrc,
-  readMod('feedback.js'),
-  readMod('damage.js'),
-  readMod('tires.js'),
   readMod('physics.js'),
   readMod('render-boost.js'),
   readMod('network.js'),
@@ -255,9 +254,7 @@ const physNew = [
   '  var a=0,gripF=1,diff=0,wheelAng=0;',
   '  var _phys=stepVehiclePhysics(dt,spd);',
   '  spd=_phys.speed;a=_phys.a;gripF=_phys.gripF;diff=_phys.diff;wheelAng=_phys.wheelAng;',
-  '  if(wheelHeld)$(\'wheelFace\').style.transform=\'rotate(\'+(ctrl.steer*125).toFixed(1)+\'deg)\';',
-  '  /* 车辆损毁：冷却计时 + 车漆/抖动视觉，每帧推进 */',
-  '  if(typeof RX7Damage!=="undefined")RX7Damage.update(dt,spd);'
+  '  if(wheelHeld)$(\'wheelFace\').style.transform=\'rotate(\'+(ctrl.steer*125).toFixed(1)+\'deg)\';'
 ].join('\n');
 sub(physBlock, physNew, 'physics replace');
 
@@ -305,11 +302,9 @@ sub('  renderer.render(scene,camera);\n}\naddEventListener(\'resize\'',
 sub('  carPitch.rotation.x=pitchNow+clamp(-a*0.0012,-0.012,0.012);\n' +
   '  var latAcc=spd*yawRate;\n' +
   '  carPitch.rotation.z=clamp(latAcc*0.0070,-0.075,0.075);',
-  '  carPitch.rotation.x=pitchNow+clamp(-a*0.0038,-0.05,0.05)' +
-  '+(typeof RX7Damage!=="undefined"?RX7Damage.shake*0.02*Math.sin(performance.now()*0.05):0);\n' +
+  '  carPitch.rotation.x=pitchNow+clamp(-a*0.0038,-0.05,0.05);\n' +
   '  var latAcc=spd*yawRate;\n' +
-  '  carPitch.rotation.z=clamp(latAcc*0.016,-0.17,0.17)' +
-  '+(typeof RX7Damage!=="undefined"?RX7Damage.shake*0.03*Math.sin(performance.now()*0.07):0);',
+  '  carPitch.rotation.z=clamp(latAcc*0.016,-0.17,0.17);',
   'body attitude');
 sub('    var back=8.5+spd*0.032;\n' +
   '    var desired=new T.Vector3(car.x-lookAheadX*back,sy+2.9+spd*0.008,car.z-lookAheadZ*back);\n' +
@@ -327,7 +322,7 @@ sub('  renderer.setSize(innerWidth,innerHeight);fitStartBanner();',
 
 /* ---------- 13. 启动初始化 + 调试 / 训练钩子 ---------- */
 sub('setTime(1);',
-  'RX7Render.init();\nRX7UI.init();\nRX7AIPanel.init();\nRX7Damage.init();\nRX7Tires.init();\n' +
+  'RX7Render.init();\nRX7UI.init();\nRX7AIPanel.init();\n' +
   'window.RX7Auto=RX7Auto;window.RX7AIPanel=RX7AIPanel;window.RX7Trainer=RX7Trainer;\n' +
   '/* 联机对象显式挂到 window：既方便控制台排查「原版连没连上」，也供端到端验证读取 */\n' +
   'window.RX7_CFG=RX7_CFG;window.RX7UI=RX7UI;window.RX7Net=RX7Net;\n' +
@@ -342,9 +337,6 @@ sub('setTime(1);',
   'offTrack:offTrack,lastIdx:car.lastIdx,lat:_p.lat,N:N,tpv:P[(car.lastIdx+1)%N].v,' +
   'auto:window.__rx7auto||null,pitch:carPitch.rotation.x,roll:carPitch.rotation.z,' +
   'autoParams:RX7Auto.snapshot(),' +
-  'dmg:RX7Damage.damage,health:RX7Damage.health,' +
-  'tire:{FL:RX7Tires.integrity.FL,FR:RX7Tires.integrity.FR,RL:RX7Tires.integrity.RL,RR:RX7Tires.integrity.RR},' +
-  'blown:{FL:RX7Tires.blown.FL,FR:RX7Tires.blown.FR,RL:RX7Tires.blown.RL,RR:RX7Tires.blown.RR},' +
   'trainer:(typeof RX7Trainer!=="undefined"?RX7Trainer.stats():null),' +
   'train:(function(){var _s=RX7Auto.stats();return {gen:_s.gen,score:_s.score,' +
   'bestScore:_s.bestScore,running:_s.running,improved:_s.improved};})()};};\n' +

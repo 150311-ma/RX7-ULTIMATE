@@ -279,6 +279,8 @@
 #dmgPartWrap b,#tireMsgWrap b,#handlingWrap b{font-weight:500;color:#d8fff7;flex:1}
 #dmgPartWrap b{color:#ffc9a8}
 #tireMsgWrap b.blown,#handlingWrap b.warn{color:#ff9f8f}
+/* 车损/爆胎系统已移除：旧 DOM 保留只为兼容存档，不再显示 */
+#dmgWrap,#dmgPartWrap,#tireWrap,#tireMsgWrap,#handlingWrap,#bRepair{display:none!important}
 /* ---- 自学习面板（苹方字体，与游戏 UI 一致）---- */
 #aiPanel{position:fixed;top:150px;right:18px;width:336px;max-height:80vh;overflow:auto;
   background:rgba(9,20,27,.95);border:1px solid rgba(140,220,215,.35);border-radius:10px;
@@ -342,7 +344,6 @@
   <div class="btn" id="bAuto"><b>P</b>自动巡航 关闭</div>
   <div class="btn" id="bSound"><b>M</b>引擎声 开启</div>
   <div class="btn" id="bReset"><b>R</b>回到赛道</div>
-  <div class="btn" id="bRepair"><b>B</b>修复车辆</div>
   <div class="btn" id="bHelp"><b>H</b>操作说明</div>
   <div class="btn" id="bNet"><b>N</b>联机</div>
   <div class="btn" id="bFx"><b>F</b>画质</div>
@@ -358,7 +359,7 @@
   <div class="row"><span>手机：左下拖动方向盘（松手自动回正）</span><span>右下 油门 / 刹车</span></div>
   <div class="row"><span><kbd>C</kbd> 切换视角</span><span><kbd>T</kbd> 切换光照时段</span></div>
   <div class="row"><span><kbd>P</kbd> 自动巡航演示</span><span><kbd>R</kbd> 回到赛道（同时修复）</span></div>
-  <div class="row"><span><kbd>B</kbd> / 工具栏「修复车辆」</span><span>撞击会扣耐久并损伤当侧轮胎，严重可爆胎</span></div>
+  <div class="row"><span><kbd>R</kbd> 回到赛道起点</span><span>撞击只保留物理反弹，动力 / 抓地 / 极速永远满值</span></div>
   <div class="row"><span><kbd>G</kbd> 切换车型 FD / FC</span><span><kbd>M</kbd> 引擎声 · <kbd>H</kbd> 说明</span></div>
   <div class="row"><span><kbd>N</kbd> 多人联机</span><span><kbd>F</kbd> 画质 / 地形</span></div>
   <div class="row"><span><kbd>Y</kbd> 雨效</span><span><kbd>B</kbd> 泛光</span></div>
@@ -386,7 +387,7 @@
 </div>
 
 
-<div id="newBadge">旋七终极版 1.1.1修订1 · 物理增强 · 爆胎增强 · 联机 · 本机自学习</div>
+<div id="newBadge">旋七终极版 1.1.1修订1 · 竞速手感统一 · 物理增强 · 联机 · 本机自学习</div>
 <div class="panel" id="netPanel">
   <h3>多人联机</h3>
   <label>信令 / 中继服务器（WebSocket）</label>
@@ -5097,7 +5098,6 @@ addEventListener('keydown',function(e){
   if(e.code==='KeyC')cycleView();
   else if(e.code==='KeyT')setTime(timeIdx+1);
   else if(e.code==='KeyR')resetCar();
-  else if(e.code==='KeyB'&&typeof RX7Damage!=="undefined")RX7Damage.repair();
   else if(e.code==='KeyH')$('help').classList.toggle('on');
   else if(e.code==='KeyM')toggleSound();
   else if(e.code==='KeyP')toggleAuto();
@@ -5148,8 +5148,6 @@ function resetCar(){
   var k=findNearest(car.x,car.z,car.lastIdx),p=P[k];
   car.x=p.x;car.z=p.z;car.yaw=Math.atan2(p.tx,p.tz);car.moveYaw=car.yaw;car.speed=0;car.lastIdx=k;
   yawRate=0;ctrl.steer=0;ctrl.steerTarget=0;ctrl.thr=0;ctrl.brk=0;
-  if(typeof RX7Damage!=="undefined")RX7Damage.reset();
-  if(typeof RX7Tires!=="undefined")RX7Tires.reset();
   toast('已回到赛道 · R');
 }
 function toggleAuto(){autoDrive=!autoDrive;$('bAuto').innerHTML='<b>P</b>自动巡航 '+(autoDrive?'开启':'关闭');toast('自动巡航 '+(autoDrive?'开启':'关闭'));}
@@ -5306,8 +5304,6 @@ function tick(){
   var _phys=stepVehiclePhysics(dt,spd);
   spd=_phys.speed;a=_phys.a;gripF=_phys.gripF;diff=_phys.diff;wheelAng=_phys.wheelAng;
   if(wheelHeld)$('wheelFace').style.transform='rotate('+(ctrl.steer*125).toFixed(1)+'deg)';
-  /* 车辆损毁：冷却计时 + 车漆/抖动视觉，每帧推进 */
-  if(typeof RX7Damage!=="undefined")RX7Damage.update(dt,spd);
   k=findNearest(car.x,car.z,k);car.lastIdx=k;
   var p=P[k],proj=projectTrack(car.x,car.z,k),lateral=proj.lat;
   offTrack=Math.abs(lateral)>6.6;
@@ -5322,9 +5318,9 @@ function tick(){
   var along=Math.sin(car.moveYaw)*p.tx+Math.cos(car.moveYaw)*p.tz;
   var pitchTarget=clamp(-Math.atan(trackGrade(proj.k)*along)*0.95,-0.20,0.20);
   pitchNow+=(pitchTarget-pitchNow)*Math.min(1,12*dt);
-  carPitch.rotation.x=pitchNow+clamp(-a*0.0038,-0.05,0.05)+(typeof RX7Damage!=="undefined"?RX7Damage.shake*0.02*Math.sin(performance.now()*0.05):0);
+  carPitch.rotation.x=pitchNow+clamp(-a*0.0038,-0.05,0.05);
   var latAcc=spd*yawRate;
-  carPitch.rotation.z=clamp(latAcc*0.016,-0.17,0.17)+(typeof RX7Damage!=="undefined"?RX7Damage.shake*0.03*Math.sin(performance.now()*0.07):0);
+  carPitch.rotation.z=clamp(latAcc*0.016,-0.17,0.17);
   var spin=spd/0.32*dt;
   for(var w=0;w<wheelSpin.length;w++)wheelSpin[w].rotation.x+=spin;
   for(var f=0;f<frontPivots.length;f++)frontPivots[f].rotation.y=wheelAng;
@@ -5785,17 +5781,11 @@ function rx7AutoControl(car, ctrl, st, k, dt, AP, C) {
 function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
   var clamp = C.clamp, wrap = C.wrap, approach = C.approach;
   var V = RX7_VEH, spd = car.speed;
-  /* 车辆损毁（与 UE 版逐条同规格）：st.dmg 为 0..100 的损伤百分比。
-     离线仿真器不传该字段时 d=0，训练/评分行为完全不变。 */
-  var _d = Math.max(0, Math.min(100, st.dmg || 0)) / 100;
-  /* ★ 1.1.1R1 爆胎效果：离线仿真器不传这些字段时全是中性值，训练口径不变 */
-  var _tireGrip = clamp(st.tireGrip || 1, 0.35, 1);
-  var _tireDragN = Math.max(0, st.tireDragN || 0);
-  var _tireVmax = clamp(st.tireVmaxScale || 1, 0.6, 1);
-  var _tirePull = st.tirePull || 0;
-  var _powerScale = 1 - 0.30 * _d;
-  var _gripScale = (1 - 0.15 * _d) * _tireGrip;
-  var _vmax = V.maxSpeed * (1 - 0.20 * _d) * _tireVmax;
+  /* 车损/爆胎系统已移除：动力、抓地、极速、跑偏永远保持满值，
+     离线训练与游戏内手感使用同一条纯物理曲线，不再受碰撞状态污染。 */
+  var _powerScale = 1;
+  var _gripScale = 1;
+  var _vmax = V.maxSpeed;
 
   var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)
     ? 1.25 : (3.2 + Math.min(1.8, spd * 0.045));
@@ -5834,7 +5824,7 @@ function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
     var FxR = vx > 0.3 ? -ctrl.brk * V.brake : 0;
     if (ctrl.handbrake) FxR -= 2400;
     var cornerDrag = Math.min(2600, Math.abs(st.yawRate) * vx * 62);
-    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - _tireDragN - (st.offTrack ? 1800 : 0);
+    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - (st.offTrack ? 1800 : 0);
 
     var ax = Fx / m + vy * st.yawRate;
     var ay = (FyF + FyR) / m - vx * st.yawRate;
@@ -5851,9 +5841,6 @@ function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
     }
     st.yawRate = clamp(st.yawRate, -2.9, 2.9);
   }
-  /* 左右轮胎爆胎数量不等时的持续跑偏，方向与轮胎模块一致 */
-  st.yawRate = clamp(st.yawRate + _tirePull * dt, -2.9, 2.9);
-
   car.yaw += st.yawRate * dt;
   car.vx = vx; car.vy = vy;
   var wvx = Math.sin(car.yaw) * vx + Math.cos(car.yaw) * vy;
@@ -6022,426 +6009,6 @@ function rx7Evaluate(AP, detail, C) {
 
 
 /* ============================================================
- * RX7 ULTIMATE - 车损 / 爆胎 / 操控中文反馈（HTML 与 UE CEF 共用）
- *
- * 只把数值转成中文提示，不产生物理效果。
- * 双版同步：build.js 会注入本文件；tools/生成UI层.py 也会原样注入 UE CEF。
- * ============================================================ */
-var RX7Feedback = (function () {
-  var PARTS = [
-    { bit: 1, name: '前保险杠' },
-    { bit: 2, name: '后保险杠' },
-    { bit: 4, name: '左前翼子板' },
-    { bit: 8, name: '右前翼子板' },
-    { bit: 16, name: '左后翼子板' },
-    { bit: 32, name: '右后翼子板' }
-  ];
-  var TIRE_NAMES = { FL: '左前', FR: '右前', RL: '左后', RR: '右后' };
-  var TIRE_ORDER = ['FL', 'FR', 'RL', 'RR'];
-  var TIRE_BITS = { FL: 1, FR: 2, RL: 4, RR: 8 };
-
-  function clamp(v, a, b) {
-    v = Number(v) || 0;
-    return v < a ? a : (v > b ? b : v);
-  }
-
-  function partText(dp, dmg) {
-    var bits = Number(dp) || 0;
-    var d = clamp(dmg, 0, 100);
-    if (!bits) return d > 0 ? '车身受损' : '车身完好';
-    var severe = d >= 65 ? '脱落' : (d >= 30 ? '开裂变形' : '轻微凹陷');
-    var names = [];
-    for (var i = 0; i < PARTS.length && names.length < 2; i++) {
-      if (bits & PARTS[i].bit) names.push(PARTS[i].name + severe);
-    }
-    return names.join(' · ');
-  }
-
-  function blownNames(tb) {
-    var bits = Number(tb) || 0;
-    var out = [];
-    for (var i = 0; i < TIRE_ORDER.length; i++) {
-      var k = TIRE_ORDER[i];
-      if (bits & TIRE_BITS[k]) out.push(TIRE_NAMES[k]);
-    }
-    return out;
-  }
-
-  function tireText(tb, integrity) {
-    var names = blownNames(tb);
-    if (names.length) {
-      var dir = names.join('、');
-      var pull = '';
-      var left = (Number(tb) & 5) ? 1 : 0;
-      var right = (Number(tb) & 10) ? 1 : 0;
-      if (left > right) pull = ' · 向左跑偏';
-      else if (right > left) pull = ' · 向右跑偏';
-      return '爆胎：' + dir + '胎失压 · 制动距离变长' + pull;
-    }
-    var weakest = '';
-    var minV = 101;
-    for (var i = 0; i < TIRE_ORDER.length; i++) {
-      var k = TIRE_ORDER[i];
-      var v = clamp(integrity && integrity[k], 0, 100);
-      if (v < minV) { minV = v; weakest = TIRE_NAMES[k]; }
-    }
-    if (minV < 35) return '轮胎磨损：' + weakest + ' ' + Math.round(minV) + '% · 抓地下降';
-    return '四胎正常 · 抓地良好';
-  }
-
-  function handlingText(dmg, tb, integrity) {
-    var d = clamp(dmg, 0, 100) / 100;
-    var bits = Number(tb) || 0;
-    var blown = 0, left = 0, right = 0, worn = 0;
-    for (var i = 0; i < TIRE_ORDER.length; i++) {
-      var k = TIRE_ORDER[i];
-      var v = clamp(integrity && integrity[k], 0, 100);
-      worn += 100 - v;
-      if (bits & TIRE_BITS[k]) {
-        blown++;
-        if (k === 'FL' || k === 'RL') left++; else right++;
-      }
-    }
-    var gripLoss = clamp(15 * d + 18 * blown + 8 * (worn / 400), 0, 65);
-    var powerLoss = Math.round(30 * d);
-    var vmaxLoss = Math.round(20 * d + 6 * blown);
-    var brakeAdd = Math.round((1 / (1 - gripLoss / 100) - 1) * 100);
-    var out = [];
-    if (powerLoss >= 2) out.push('动力 -' + powerLoss + '%');
-    if (gripLoss >= 2) out.push('抓地 -' + Math.round(gripLoss) + '%');
-    if (brakeAdd >= 3) out.push('制动距离 +' + brakeAdd + '%');
-    if (vmaxLoss >= 2) out.push('极速 -' + vmaxLoss + '%');
-    if (left > right) out.push('向左跑偏');
-    else if (right > left) out.push('向右跑偏');
-    else if (blown > 0) out.push('四轮阻力增大');
-    return out.length ? out.join(' · ') : '一切正常';
-  }
-
-  return {
-    partText: partText,
-    tireText: tireText,
-    handlingText: handlingText,
-    blownNames: blownNames,
-    tireNames: TIRE_NAMES,
-    tireOrder: TIRE_ORDER
-  };
-})();
-
-
-/* ============================================================
- * RX7 ULTIMATE - 车辆损毁系统
- *
- * ★ 双版同步规格（UE 的 RX7AutoPilot.cpp 必须逐条一致）：
- *   耐久 Health 100 → 0；Damage = 100 - Health（HUD 显示损伤百分比）
- *   撞击强度 impact = min(1, excess / 1.2 + 0.25)   ← excess 单位：米
- *   单次伤害 = impact * (0.35 + min(1, speedMs / 45)) * 6
- *   冷却 0.45s：连续蹭墙不会每帧扣血，但每次独立撞击照常扣
- *   性能衰减：power = 1 - 0.30*d，grip = 1 - 0.15*d，vmax = 1 - 0.20*d
- *             d = Damage / 100
- *   R 键回赛道 / 修复按钮：耐久回满
- *
- * 本模块只依赖基础语法，不碰 DOM / THREE；DOM 绑定在 init() 里做。
- * ============================================================ */
-var RX7Damage = {
-  health: 100,
-  damage: 0,
-  cooldown: 0,
-  shake: 0,
-  /* 部件位掩码：1=前保险杠 2=后保险杠 4=左前翼子板 8=右前翼子板
-     16=左后翼子板 32=右后翼子板。与 UE 版 CarDamageParts 同源。 */
-  parts: 0,
-  _fbTimer: 0,
-
-  reset: function () {
-    this.health = 100;
-    this.damage = 0;
-    this.cooldown = 0;
-    this.shake = 0;
-    this.parts = 0;
-    this._fbTimer = 0;
-    this._paint();
-    this._hud();
-  },
-
-  repair: function () {
-    this.reset();
-    /* ★ 1.1.1R1：修复车辆时四条胎一起回满，避免只剩车损清零却继续跑偏。 */
-    if (typeof RX7Tires !== 'undefined') RX7Tires.repair();
-    try {
-      if (typeof toast === 'function') toast('车辆已修复 · 耐久 100% · 四胎 100%');
-    } catch (e) {}
-    return this.health;
-  },
-
-  /* 撞击部位推导：正面吃伤多→保险杠+当侧前翼子板；尾部吃伤多→后保险杠+后翼子板；
-     侧向剐蹭只记当侧翼子板。UE 的 ApplyDamage 必须用同一张表。 */
-  _partBits: function (side, frontBias) {
-    var fb = Math.max(0.25, Math.min(0.85, Number(frontBias) || 0.6));
-    var left = (side === 'L');
-    var bits = 0;
-    if (fb >= 0.65) {
-      bits |= 1;
-      bits |= (left ? 4 : 8);
-    } else if (fb <= 0.40) {
-      bits |= 2;
-      bits |= (left ? 16 : 32);
-    } else {
-      bits |= (left ? 4 : 8);
-    }
-    return bits;
-  },
-
-  /* 由 physics.js 在护栏碰撞后调用；impact 是 0..1 的撞击强度 */
-  onHit: function (impact, speedMs, side, frontBias) {
-    if (!(impact > 0) || this.cooldown > 0) return 0;
-    var v = Math.max(0, Number(speedMs) || 0);
-    var raw = Math.min(1, impact) * (0.35 + Math.min(1, v / 45)) * 6;
-    this.health = Math.max(0, this.health - raw);
-    this.damage = 100 - this.health;
-    this.cooldown = 0.45;
-    this.shake = Math.min(1, Math.max(this.shake, raw / 6));
-    if (side !== undefined && side !== null) {
-      this.parts |= this._partBits(side, frontBias);
-    }
-    this._paint();
-    this._hud();
-    try {
-      if (typeof toast === 'function') {
-        var label = (typeof RX7Feedback !== 'undefined')
-          ? RX7Feedback.partText(this.parts, this.damage)
-          : ('车身受损 ' + raw.toFixed(0) + '%');
-        toast(label + ' · 耐久 ' + Math.round(this.health) + '%');
-      }
-    } catch (e) {}
-    return raw;
-  },
-
-  update: function (dt) {
-    if (this.cooldown > 0) this.cooldown -= dt;
-    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.4);
-    this._fbTimer -= dt;
-    if (this._fbTimer <= 0) {
-      this._fbTimer = 0.2;
-      this._hud();
-    }
-    this._paint();
-  },
-
-  /* 性能系数：auto-core.js 从 st.dmg 读取 Damage 后独立计算，口径必须与这里一致 */
-  scale: function () {
-    var d = this.damage / 100;
-    return { power: 1 - 0.30 * d, grip: 1 - 0.15 * d, vmax: 1 - 0.20 * d };
-  },
-
-  /* HUD 耐久条：HTML 与 UE UI 用同一组 DOM id */
-  _hud: function () {
-    try {
-      var fill = document.getElementById('dmgFill');
-      if (fill) fill.style.width = Math.min(100, this.damage) + '%';
-      var num = document.getElementById('dmgNum');
-      if (num) num.textContent = Math.round(this.damage) + '%';
-      var wrap = document.getElementById('dmgWrap');
-      if (wrap) wrap.classList.toggle('warn', this.damage >= 50);
-      if (typeof RX7Feedback === 'undefined') return;
-      var t = (typeof RX7Tires !== 'undefined') ? RX7Tires : null;
-      var tb = 0;
-      var vals = { FL: 100, FR: 100, RL: 100, RR: 100 };
-      if (t) {
-        tb = (t.blown.FL ? 1 : 0) | (t.blown.FR ? 2 : 0) |
-             (t.blown.RL ? 4 : 0) | (t.blown.RR ? 8 : 0);
-        vals = { FL: t.integrity.FL, FR: t.integrity.FR, RL: t.integrity.RL, RR: t.integrity.RR };
-      }
-      var part = document.getElementById('dmgPart');
-      if (part) part.textContent = RX7Feedback.partText(this.parts, this.damage);
-      var tm = document.getElementById('tireMsg');
-      if (tm) tm.textContent = RX7Feedback.tireText(tb, vals);
-      var hd = document.getElementById('handling');
-      if (hd) hd.textContent = RX7Feedback.handlingText(this.damage, tb, vals);
-    } catch (e) {}
-  },
-
-  /* 车漆随损伤变暗；paintMat 在换车型时会被 clearCar() 重建，所以每帧重试 */
-  _paint: function () {
-    try {
-      if (typeof paintMat === 'undefined' || !paintMat) return;
-      var m = Array.isArray(paintMat) ? paintMat[0] : paintMat;
-      if (!m || !m.color) return;
-      var d = this.damage / 100;
-      m.color.setRGB(1 - 0.42 * d, 1 - 0.50 * d, 1 - 0.55 * d);
-    } catch (e) {}
-  },
-
-  init: function () {
-    if (this._bound) return;
-    this._bound = true;
-    var b = document.getElementById('bRepair');
-    if (b) {
-      b.onclick = function () { RX7Damage.repair(); };
-    }
-    this._paint();
-    this._hud();
-  }
-};
-
-
-/* ============================================================
- * RX7 ULTIMATE - 1.1.1R1 四轮胎压 / 爆胎系统
- *
- * ★ 双版同步规格（UE 的 RX7AutoPilot.h/.cpp 必须逐条一致）：
- *   四条轮胎 FL/FR/RL/RR 独立 integrity 100→0；integrity<=0 即 blown。
- *   撞击时只有靠护栏一侧的两条胎受损，前后分配 by frontBias：
- *     wear = min(1,impact) * (0.35 + min(1, speedMs/30)) * 90
- *     前轮权重 frontBias，后轮权重 1-frontBias。
- *   效果：每条爆胎 grip -18%、滚阻 +920N、vmax -6%；
- *         左右爆胎数量差产生 0.10 rad/s 跑偏（HTML 向爆胎侧）。
- *   视觉：爆胎轮毂 Pivot 压扁到 0.66，轻微磨耗按胎压线性压扁。
- *   碰撞回复：法向恢复系数 0.22 + 0.18*responseImpact，反弹上限 4.5m/s；
- *             切向速度 * (1 - 0.10*impact)；横摆冲量向赛道内侧。
- *   R / 修复按钮：车损与四条胎同时回满。
- *
- * 本模块只依赖基础语法；DOM / THREE 访问都在 init() / _visual() 内做保护。
- * ============================================================ */
-var RX7Tires = {
-  ORDER: ['FL', 'FR', 'RL', 'RR'],
-  integrity: { FL: 100, FR: 100, RL: 100, RR: 100 },
-  blown: { FL: false, FR: false, RL: false, RR: false },
-
-  /* 供物理核心读取的当前效果 */
-  grip: 1,
-  dragN: 0,
-  vmaxScale: 1,
-  pull: 0,
-  _fbTimer: 0,
-
-  reset: function () {
-    for (var i = 0; i < this.ORDER.length; i++) {
-      var k = this.ORDER[i];
-      this.integrity[k] = 100;
-      this.blown[k] = false;
-    }
-    this.grip = 1;
-    this.dragN = 0;
-    this.vmaxScale = 1;
-    this.pull = 0;
-    this._visual();
-    this._hud();
-  },
-
-  repair: function () {
-    this.reset();
-    return true;
-  },
-
-  /* 由 physics.js 在护栏撞击后调用。
-   * side: 'L'/'R'（HTML 世界 +X 是屏幕左，lat>0 对应右侧护栏）
-   * frontBias: 0.25..0.85，转向越朝墙、前轮吃伤越多。 */
-  onHit: function (impact, speedMs, side, frontBias) {
-    if (!(impact > 0)) return 0;
-    var v = Math.max(0, Number(speedMs) || 0);
-    var fb = Math.max(0.25, Math.min(0.85, Number(frontBias) || 0.6));
-    var wear = Math.min(1, impact) * (0.35 + Math.min(1, v / 30)) * 90;
-    var pair = (side === 'L') ? ['FL', 'RL'] : ['FR', 'RR'];
-    var changed = 0;
-    for (var i = 0; i < pair.length; i++) {
-      var k = pair[i];
-      if (this.blown[k]) continue;
-      var bias = (k.charAt(0) === 'F') ? fb : (1 - fb);
-      var before = this.integrity[k];
-      this.integrity[k] = Math.max(0, before - wear * bias);
-      changed += before - this.integrity[k];
-      if (this.integrity[k] <= 0) {
-        this.blown[k] = true;
-        try {
-          if (typeof toast === 'function') {
-            var name = (typeof RX7Feedback !== 'undefined' && RX7Feedback.tireNames[k])
-              ? RX7Feedback.tireNames[k] : k;
-            toast(name + '胎爆胎！抓地 -18% · 制动距离变长 · 极速 -6%');
-          }
-        } catch (e) {}
-      }
-    }
-    if (changed > 0) {
-      this._visual();
-      this._hud();
-    }
-    return changed;
-  },
-
-  /* 每帧推进：刷新物理系数与视觉；steer 目前只留给将来做胎温扩展。 */
-  update: function (dt, speedMs, steer) {
-    var blownCount = 0, left = 0, right = 0, worn = 0;
-    for (var i = 0; i < this.ORDER.length; i++) {
-      var k = this.ORDER[i];
-      worn += 100 - this.integrity[k];
-      if (!this.blown[k]) continue;
-      blownCount++;
-      if (k.charAt(0) === 'L') left++; else right++;
-    }
-    /* HTML 坐标：yaw 正 = 向 +X（屏幕左），右胎爆胎应向屏幕右跑偏 => 负 yaw。 */
-    this.pull = (left - right) * 0.10;
-    this.grip = Math.max(0.35, 1 - 0.18 * blownCount - 0.08 * (worn / 400));
-    this.dragN = 920 * blownCount;
-    this.vmaxScale = Math.max(0.6, 1 - 0.06 * blownCount);
-    this._visual();
-    this._fbTimer -= dt;
-    if (this._fbTimer <= 0) {
-      this._fbTimer = 0.2;
-      this._hud();
-      if (typeof RX7Damage !== 'undefined' && RX7Damage._hud) RX7Damage._hud();
-    }
-  },
-
-  /* 给 auto-core.js 用的纯数值出口 */
-  scale: function () {
-    return {
-      grip: this.grip,
-      dragN: this.dragN,
-      vmaxScale: this.vmaxScale,
-      pull: this.pull
-    };
-  },
-
-  /* 爆胎压扁 + 轻微磨耗压扁；wheelGroups 由 rx7_source.html::assembleWheels 填充。 */
-  _visual: function () {
-    try {
-      if (typeof wheelGroups === 'undefined' || !wheelGroups) return;
-      for (var i = 0; i < this.ORDER.length; i++) {
-        var k = this.ORDER[i];
-        var rec = wheelGroups[k];
-        if (!rec || !rec.pivot) continue;
-        var w = Math.max(0, Math.min(100, this.integrity[k])) / 100;
-        var flat = this.blown[k] ? 0.66 : (1 - 0.06 * (1 - w));
-        rec.pivot.scale.set(this.blown[k] ? 1.08 : 1, flat, flat);
-      }
-    } catch (e) {}
-  },
-
-  _hud: function () {
-    try {
-      for (var i = 0; i < this.ORDER.length; i++) {
-        var k = this.ORDER[i];
-        var el = document.getElementById('t' + k);
-        if (!el) continue;
-        var v = Math.round(this.integrity[k]);
-        var name = (typeof RX7Feedback !== 'undefined' && RX7Feedback.tireNames[k])
-          ? RX7Feedback.tireNames[k] : k;
-        el.textContent = this.blown[k] ? (name + '爆') : (name + ' ' + v + '%');
-        el.title = name + '轮胎完整度 ' + v + '%' + (this.blown[k] ? '（已爆胎）' : '');
-        el.className = 'tp' + (this.blown[k] ? ' blown' : (v < 35 ? ' warn' : ''));
-      }
-    } catch (e) {}
-  },
-
-  init: function () {
-    if (this._bound) return;
-    this._bound = true;
-    this._visual();
-    this._hud();
-  }
-};
-
-
-/* ============================================================
  * RX7 ULTIMATE - 车辆动力学（游戏侧薄封装）
  *
  * 真正的物理方程在 src/auto-core.js 的 rx7PhysicsStep()，与离线仿真器
@@ -6534,19 +6101,11 @@ function rx7CollideGuardRail() {
 function stepVehiclePhysics(dt, spd) {
   var AP = (typeof RX7Auto !== 'undefined') ? RX7Auto.get() : null;
   if (!AP) AP = RX7_AUTO_DEFAULTS;
-  var TS = (typeof RX7Tires !== 'undefined') ? RX7Tires.scale() :
-    { grip: 1, dragN: 0, vmaxScale: 1, pull: 0 };
+  /* 车损/爆胎已移除：物理状态只有赛车本身，任何撞击都不再改变动力/抓地/极速。 */
   var st = {
     yawRate: yawRate,
     offTrack: offTrack,
-    autoDrive: (typeof autoDrive !== 'undefined' && autoDrive),
-    /* 车辆损毁：性能系数由 rx7PhysicsStep 从 st.dmg 读取，与 UE 同规格 */
-    dmg: (typeof RX7Damage !== 'undefined') ? RX7Damage.damage : 0,
-    /* 1.1.1R1 爆胎效果：与 UE 版同一组四个数 */
-    tireGrip: TS.grip,
-    tireDragN: TS.dragN,
-    tireVmaxScale: TS.vmaxScale,
-    tirePull: TS.pull
+    autoDrive: (typeof autoDrive !== 'undefined' && autoDrive)
   };
   var C = { clamp: clamp, wrap: wrap, approach: approach };
   var wheelAng = rx7PhysicsStep(car, ctrl, st, dt, AP, C);
@@ -6555,25 +6114,14 @@ function stepVehiclePhysics(dt, spd) {
   var railHit = rx7CollideGuardRail();
   if (railHit > 0) {
     yawRate += RX7RailHitInfo.yawImpulse;
-    /* 撞护栏扣耐久：impact 与 UE 版 ClampToGuardRail 同口径，冷却在 RX7Damage 内部 */
-    if (typeof RX7Damage !== 'undefined') {
-      RX7Damage.onHit(railHit, car.speed, RX7RailHitInfo.side, RX7RailHitInfo.frontBias);
-    }
-    if (typeof RX7Tires !== 'undefined') {
-      RX7Tires.onHit(railHit, car.speed, RX7RailHitInfo.side, RX7RailHitInfo.frontBias);
-    }
   }
-  if (typeof RX7Tires !== 'undefined') RX7Tires.update(dt, car.speed, ctrl.steer);
 
   var slip = Math.max(Math.abs(car.vy || 0), Math.abs(yawRate * RX7_VEH.lr));
   var gripF = clamp(1 - slip / 5.5, 0, 1);
   var diff = wrap(car.yaw - car.moveYaw);
   spd = car.speed;
   return { speed: spd, a: car.ax, gripF: gripF, diff: diff,
-           slip: slip, wheelAng: wheelAng, railHit: railHit,
-           dmg: (typeof RX7Damage !== 'undefined') ? RX7Damage.damage : 0,
-           tire: (typeof RX7Tires !== 'undefined') ? RX7Tires.integrity : null,
-           blown: (typeof RX7Tires !== 'undefined') ? RX7Tires.blown : null };
+           slip: slip, wheelAng: wheelAng, railHit: railHit };
 }
 
 /* 漂移量（供轮胎痕迹 / 音效使用） */
@@ -7026,14 +6574,10 @@ var RX7Net = (function () {
           t: 'state', name: RX7_CFG.playerName,
           x: car.x, z: car.z, y: carRoot.position.y,
           yaw: car.yaw, speed: car.speed, steer: ctrl.steer,
-          dmg: (typeof RX7Damage !== 'undefined') ? RX7Damage.damage : 0,
-          /* 部件级车损：bit0=前杠 bit1=后杠 bit2=左前翼子板 bit3=右前翼子板
-             bit4=左后翼子板 bit5=右后翼子板，与 UE 的 dp 字段同口径。 */
-          dp: (typeof RX7Damage !== 'undefined') ? (RX7Damage.parts || 0) : 0,
-          /* 1.1.1R1：bit0=FL bit1=FR bit2=RL bit3=RR，爆胎位掩码随 state 同步 */
-          tb: (typeof RX7Tires !== 'undefined')
-            ? ((RX7Tires.blown.FL ? 1 : 0) | (RX7Tires.blown.FR ? 2 : 0) |
-               (RX7Tires.blown.RL ? 4 : 0) | (RX7Tires.blown.RR ? 8 : 0)) : 0,
+          /* 车损/爆胎系统已移除：字段保留只为兼容旧协议，永远中性。 */
+          dmg: 0,
+          dp: 0,
+          tb: 0,
           ts: performance.now()
         };
         Object.keys(peers).forEach(function (id) { sendToPeer(id, st); });
@@ -7189,7 +6733,7 @@ var RX7UI = (function () {
 })();
 
 
-var RX7_CORE_SRC = "/* ============================================================\n * RX7 ULTIMATE · 巡航控制 + 车辆动力学「纯函数核心」\n *\n * ★ 这是自学习模型的根基：游戏（tools/build.js 注入）与离线仿真器\n *   （tools/sim.js 用 vm 加载本文件）调用的是同一份源码，不存在两份\n *   实现漂移的风险。改这里 = 同时改了游戏和训练台。\n *\n * 约定：本文件内所有函数只依赖参数，不引用 IIFE 里的 car/ctrl/yawRate/\n * offTrack 等局部变量，也不依赖 DOM / THREE。工具函数通过 C 传入。\n *   C = { P, N, wrap, clamp, approach, projectTrack }\n *   st = { yawRate, offTrack, autoDrive }   —— 会被原地修改\n * ============================================================ */\n\nvar RX7_VEH = {\n  mass: 1240, g: 9.81, lf: 1.30, lr: 1.32, hcg: 0.46, Iz: 1950,\n  engine: 13200, brake: 9800, dragK: 0.42, roll: 150, maxSpeed: 78\n};\n\nfunction rx7TireForce(alpha, load, mu, clamp) {\n  var B = 8.6, C = 1.42, cap = mu * load;\n  return clamp(cap * Math.sin(C * Math.atan(B * alpha)), -cap, cap);\n}\n\n/* ------------------------------------------------------------\n * 自动巡航控制器\n * 前瞻用赛道切线（而非指向前瞻点）+ 累积转角上限 → 避免发卡弯选到对面\n * 速度用刹车距离模型反推 → 提前减速，不靠滑行\n * ESC 失稳只切油刹车，绝不夺转向权反打\n * 掉头保护仅在车头严重偏离切线时温和介入\n * ------------------------------------------------------------ */\nfunction rx7AutoControl(car, ctrl, st, k, dt, AP, C) {\n  var P = C.P, N = C.N, wrap = C.wrap, clamp = C.clamp;\n  var proj0 = C.projectTrack(car.x, car.z, k);\n  var spd0 = car.speed, lat0 = proj0.lat;\n\n  var lookDist = clamp(AP.lookBase + spd0 * AP.lookScale, AP.lookMin, AP.lookMax);\n  var ti = k, walked = 0, turned = 0;\n  for (var w = 0; w < 60 && walked < lookDist && turned < AP.turnLimit; w++) {\n    var na = ti % N, nb = (ti + 1) % N;\n    var ta = Math.atan2(P[na].tx, P[na].tz), tb = Math.atan2(P[nb].tx, P[nb].tz);\n    turned += Math.abs(wrap(tb - ta));\n    walked += Math.hypot(P[nb].x - P[na].x, P[nb].z - P[na].z);\n    ti++;\n  }\n  ti %= N;\n  var tp = P[ti], tq = P[(ti + (AP.tanMix | 0)) % N];\n  var want = Math.atan2(tp.tx + tq.tx, tp.tz + tq.tz);\n  var headErr = wrap(want - car.yaw);\n\n  /* v² = v弯² + 2·a·d，扫描前方所有弯道取最严约束。\n     BRK 故意低估可用减速度，放大触发距离，避免只靠滑行减速。 */\n  var VMAX = AP.VMAX, BRK = AP.BRK, allowed = VMAX, dist = 0;\n  for (var q = 0; q < (AP.scanPoints | 0) && dist < AP.scanDist; q++) {\n    var qa = (k + q) % N;\n    if (q > 0) {\n      var pa = P[(qa - 1 + N) % N], pb = P[qa];\n      dist += Math.hypot(pb.x - pa.x, pb.z - pa.z);\n    }\n    var cornerV = P[qa].v * AP.cornerScale;\n    var vHere = Math.sqrt(cornerV * cornerV + 2 * BRK * dist);\n    if (vHere < allowed) allowed = vHere;\n  }\n  var target = Math.max(AP.targetMin, Math.min(VMAX, allowed));\n\n  /* 静止时 moveYaw 噪声大，必须按速度门限跳过甩尾判定，否则起点原地停车 */\n  var slip = 0, unstable = false;\n  if (spd0 > AP.slipSpeedGate) {\n    slip = wrap(car.yaw - car.moveYaw);\n    unstable = Math.abs(slip) > AP.slipThreshold;\n  }\n  var targetBrk = spd0 > target + AP.brkHyst ? 1 : 0;\n  var targetThr = spd0 < target - AP.thrHyst ? 1 : 0;\n  if (unstable) { targetBrk = 1; targetThr = 0; }\n\n  var sg = clamp(AP.sgNum / Math.max(spd0, 10), AP.sgMin, AP.sgMax);\n  var kLat = clamp(AP.kLatBase + spd0 * AP.kLatScale, AP.kLatMin, AP.kLatMax);\n  ctrl.steerTarget = clamp(-headErr * sg - lat0 * kLat, -1, 1);\n  ctrl.thrTarget = targetThr;\n  ctrl.brkTarget = targetBrk;\n  ctrl.handbrake = 0;\n\n  var tanYaw = Math.atan2(P[k].tx, P[k].tz), yawGap = wrap(tanYaw - car.yaw);\n  if (Math.abs(yawGap) > AP.yawGapThreshold) {\n    car.yaw += yawGap * Math.min(1, AP.yawGapGain * dt);\n    st.yawRate *= AP.yawGapDamp;\n  }\n  return {\n    lat: lat0, target: target, spd0: spd0, steerTarget: ctrl.steerTarget,\n    allowed: allowed, unstable: unstable, slip: slip,\n    sg: sg, look: lookDist, tpV: tp.v\n  };\n}\n\n/* ------------------------------------------------------------\n * 车辆动力学：动态自行车模型 + Pacejka 简化轮胎 + 载荷转移\n * 巡航时启用侧滑自适应横摆阻尼，压住甩尾正反馈（系数来自自学习模型）\n * ------------------------------------------------------------ */\nfunction rx7PhysicsStep(car, ctrl, st, dt, AP, C) {\n  var clamp = C.clamp, wrap = C.wrap, approach = C.approach;\n  var V = RX7_VEH, spd = car.speed;\n  /* 车辆损毁（与 UE 版逐条同规格）：st.dmg 为 0..100 的损伤百分比。\n     离线仿真器不传该字段时 d=0，训练/评分行为完全不变。 */\n  var _d = Math.max(0, Math.min(100, st.dmg || 0)) / 100;\n  /* ★ 1.1.1R1 爆胎效果：离线仿真器不传这些字段时全是中性值，训练口径不变 */\n  var _tireGrip = clamp(st.tireGrip || 1, 0.35, 1);\n  var _tireDragN = Math.max(0, st.tireDragN || 0);\n  var _tireVmax = clamp(st.tireVmaxScale || 1, 0.6, 1);\n  var _tirePull = st.tirePull || 0;\n  var _powerScale = 1 - 0.30 * _d;\n  var _gripScale = (1 - 0.15 * _d) * _tireGrip;\n  var _vmax = V.maxSpeed * (1 - 0.20 * _d) * _tireVmax;\n\n  var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)\n    ? 1.25 : (3.2 + Math.min(1.8, spd * 0.045));\n  ctrl.steer = approach(ctrl.steer, ctrl.steerTarget, sRate, dt);\n  ctrl.thr = approach(ctrl.thr, ctrl.thrTarget, ctrl.thrTarget > ctrl.thr ? 3.2 : 5.5, dt);\n  ctrl.brk = approach(ctrl.brk, ctrl.brkTarget, ctrl.brkTarget > ctrl.brk ? 6.0 : 8.0, dt);\n  var maxWheel = 0.38 / (1 + spd * 0.022);\n  var wheelAng = -ctrl.steer * maxWheel;\n\n  if (car.vx === undefined) { car.vx = spd; car.vy = 0; car.ax = 0; car.ay = 0; }\n  var vx = Math.max(0, car.vx), vy = car.vy || 0;\n  var sub = dt > 0.03 ? 2 : 1, h = dt / sub;\n  var adb = AP.yawDampBase, ath = AP.slipDampThreshold;\n  var adg = AP.yawDampGain, alim = AP.yawRateLimit;\n\n  for (var it = 0; it < sub; it++) {\n    var m = V.mass, g = V.g, lf = V.lf, lr = V.lr;\n    var baseMu = st.offTrack ? 0.52 : (ctrl.handbrake ? 0.88 : 1.12);\n    var totalN = m * g + V.dragK * 0.28 * vx * vx;\n    var Wf = totalN * lr / (lf + lr), Wr = totalN * lf / (lf + lr);\n    var dWlong = clamp(m * car.ax * V.hcg / (lf + lr), -0.42 * m * g, 0.42 * m * g);\n    Wf = clamp(Wf - dWlong, 700, m * g * 1.6);\n    Wr = clamp(Wr + dWlong, 700, m * g * 1.6);\n    var latLoad = clamp(Math.abs(car.ay) / g, 0, 1.25);\n    var mu = baseMu * (1 - 0.09 * latLoad) * _gripScale;\n    if (ctrl.handbrake) mu *= 0.66;\n\n    var safeV = Math.max(vx, 2.4);\n    /* 侧偏角符号反了会变成正反馈：越转越猛直到打转 */\n    var alphaF = wheelAng - Math.atan2(vy + lf * st.yawRate, safeV);\n    var alphaR = -Math.atan2(vy - lr * st.yawRate, safeV);\n    var FyF = rx7TireForce(alphaF, Wf, mu, clamp);\n    var FyR = rx7TireForce(alphaR, Wr, mu * (ctrl.handbrake ? 0.55 : 1), clamp);\n\n    var FxF = ctrl.thr * V.engine * _powerScale * (1 - Math.pow(clamp(vx / _vmax, 0, 1), 1.7));\n    var FxR = vx > 0.3 ? -ctrl.brk * V.brake : 0;\n    if (ctrl.handbrake) FxR -= 2400;\n    var cornerDrag = Math.min(2600, Math.abs(st.yawRate) * vx * 62);\n    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - _tireDragN - (st.offTrack ? 1800 : 0);\n\n    var ax = Fx / m + vy * st.yawRate;\n    var ay = (FyF + FyR) / m - vx * st.yawRate;\n    vx = clamp(vx + ax * h, 0, _vmax);\n    vy += ay * h;\n    car.ax = ax; car.ay = ay;\n\n    st.yawRate += (lf * FyF - lr * FyR) / V.Iz * h;\n    if (st.autoDrive) {\n      var slipMag = Math.abs(wrap(car.yaw - car.moveYaw));\n      var yawDamp = slipMag > ath ? adb + (slipMag - ath) * adg : adb;\n      st.yawRate -= st.yawRate * yawDamp * h;\n      st.yawRate = clamp(st.yawRate, -alim, alim);\n    }\n    st.yawRate = clamp(st.yawRate, -2.9, 2.9);\n  }\n  /* 左右轮胎爆胎数量不等时的持续跑偏，方向与轮胎模块一致 */\n  st.yawRate = clamp(st.yawRate + _tirePull * dt, -2.9, 2.9);\n\n  car.yaw += st.yawRate * dt;\n  car.vx = vx; car.vy = vy;\n  var wvx = Math.sin(car.yaw) * vx + Math.cos(car.yaw) * vy;\n  var wvz = Math.cos(car.yaw) * vx - Math.sin(car.yaw) * vy;\n  var s = Math.hypot(wvx, wvz);\n  car.moveYaw = Math.atan2(wvx, wvz);\n  car.x += wvx * dt;\n  car.z += wvz * dt;\n  car.speed = s;\n  return wheelAng;\n}\n\n/* ============================================================\n * 仿真评估核心 —— exe 内置后台自学习器与 Node 训练台共用\n *\n * ★ 可步进设计：rx7SimCreate / rx7SimAdvance / rx7SimResult 把一次试跑\n *   拆成任意多的小片段。浏览器里按「每帧时间预算」推进，绝不卡住渲染；\n *   Node 训练台则一次性跑完。两者调用的是同一份控制/物理/评分源码。\n *\n * ★ 本段只依赖 Math 与基础语法（不碰 DOM/THREE/vm），因此在 Worker、\n *   主线程、Node vm context 三种环境里都能直接加载。\n * ============================================================ */\n\nvar RX7_SCENARIOS = [\n  { name: '起点起步',   idx: 0,    speed: 0,  seconds: 70, weight: 1.0 },\n  { name: 'idx160 高速', idx: 160, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx320 高速', idx: 320, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx480 高速', idx: 480, speed: 28, seconds: 12, weight: 1.1 },\n  { name: 'idx640 高速', idx: 640, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx720 高速', idx: 720, speed: 28, seconds: 12, weight: 1.0 },\n  { name: 'idx880 发卡', idx: 880, speed: 28, seconds: 14, weight: 1.5 },\n  { name: 'idx980 急弯', idx: 980, speed: 26, seconds: 14, weight: 1.5 },\n  { name: 'idx1100 高速', idx: 1100, speed: 30, seconds: 12, weight: 1.0 },\n  { name: 'idx1280 高速', idx: 1280, speed: 28, seconds: 14, weight: 1.3 },\n  { name: 'idx140 低速', idx: 140, speed: 12, seconds: 10, weight: 0.5 }\n];\n\nfunction rx7Wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }\nfunction rx7Clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }\nfunction rx7Approach(cur, target, rate, dt) {\n  var d = target - cur, step = rate * dt;\n  return Math.abs(d) <= step ? target : cur + (d > 0 ? step : -step);\n}\nfunction rx7ProjectTrack(x, z, k, P, N) {\n  var bestD = 1e18, bestLat = 0, bestK = k, bestT = 0;\n  for (var d = -2; d <= 1; d++) {\n    var a = (k + d + N) % N, b = (a + 1) % N, pa = P[a], pb = P[b];\n    var dx = pb.x - pa.x, dz = pb.z - pa.z, seg2 = dx * dx + dz * dz;\n    if (seg2 < 1e-6) continue;\n    var seg = Math.sqrt(seg2), t = rx7Clamp(((x - pa.x) * dx + (z - pa.z) * dz) / seg2, 0, 1);\n    var px = pa.x + dx * t, pz = pa.z + dz * t, ex = x - px, ez = z - pz, dd = ex * ex + ez * ez;\n    if (dd < bestD) {\n      bestD = dd;\n      bestLat = (x - px) * (-dz / seg) + (z - pz) * (dx / seg);\n      bestK = a; bestT = t;\n    }\n  }\n  return { lat: bestLat, k: bestK, t: bestT };\n}\nfunction rx7FindNearest(x, z, guess, P, N) {\n  var best = guess, bd = 1e18;\n  for (var d = -55; d <= 90; d++) {\n    var k = (guess + d + N * 2) % N, dx = P[k].x - x, dz = P[k].z - z, dd = dx * dx + dz * dz;\n    if (dd < bd) { bd = dd; best = k; }\n  }\n  if (bd > 200000) {\n    for (var j = 0; j < N; j++) {\n      var ax = P[j].x - x, az = P[j].z - z, ad = ax * ax + az * az;\n      if (ad < bd) { bd = ad; best = j; }\n    }\n  }\n  return best;\n}\n/* 构造仿真上下文：C 同时满足 rx7AutoControl / rx7PhysicsStep 的调用约定 */\nfunction rx7MakeSimContext(P, N) {\n  return {\n    P: P, N: N, wrap: rx7Wrap, clamp: rx7Clamp, approach: rx7Approach,\n    projectTrack: function (x, z, k) { return rx7ProjectTrack(x, z, k, P, N); },\n    findNearest: function (x, z, g) { return rx7FindNearest(x, z, g, P, N); }\n  };\n}\n\nfunction rx7SimCreate(AP, opt, C) {\n  opt = opt || {};\n  var idx = ((opt.idx || 0) % C.N + C.N) % C.N, p0 = C.P[idx];\n  var yaw0 = Math.atan2(p0.tx, p0.tz), dt = opt.dt || 1 / 60;\n  return {\n    AP: AP, C: C, dt: dt,\n    car: { x: p0.x, z: p0.z, yaw: yaw0, moveYaw: yaw0, speed: opt.speed || 0,\n      lastIdx: idx, vx: opt.speed || 0, vy: 0, ax: 0, ay: 0 },\n    ctrl: { steerTarget: 0, steer: 0, thrTarget: 0, thr: 0, brkTarget: 0, brk: 0, handbrake: 0 },\n    st: { yawRate: 0, offTrack: false, autoDrive: true },\n    total: Math.floor((opt.seconds || 60) / dt), i: 0,\n    reward: 0, maxLat: 0, offFrames: 0, speedSum: 0, steps: 0,\n    earlyExit: false, trace: [],\n    traceEvery: opt.trace ? Math.max(1, Math.round(0.2 / dt)) : 0\n  };\n}\n\n/* 推进最多 budgetSteps 个物理步；返回该工况是否已结束 */\nfunction rx7SimAdvance(s, budgetSteps) {\n  var C = s.C, n = Math.min(budgetSteps, s.total - s.i), done = false;\n  for (var q = 0; q < n; q++) {\n    var k = s.car.lastIdx;\n    rx7AutoControl(s.car, s.ctrl, s.st, k, s.dt, s.AP, C);\n    rx7PhysicsStep(s.car, s.ctrl, s.st, s.dt, s.AP, C);\n    s.car.lastIdx = C.findNearest(s.car.x, s.car.z, k);\n    var lat = C.projectTrack(s.car.x, s.car.z, s.car.lastIdx).lat;\n    s.st.offTrack = Math.abs(lat) > 6.6;\n    /* 固定权重：不读 AP.w*，否则模型会靠调高自己的奖励作弊 */\n    var latN = Math.abs(lat) / 6.6;\n    s.reward += (0.55 * Math.min(s.car.speed / 30, 1.2)\n      - 1.0 * Math.min(latN * latN, 2.56)\n      - 3.0 * (s.st.offTrack ? 1 : 0)\n      - 0.06 * Math.abs(s.ctrl.steerTarget)) * s.dt;\n    s.speedSum += s.car.speed; s.i++; s.steps++;\n    if (Math.abs(lat) > s.maxLat) s.maxLat = Math.abs(lat);\n    if (s.st.offTrack) s.offFrames++;\n    if (s.traceEvery && s.i % s.traceEvery === 0)\n      s.trace.push([+s.car.x.toFixed(1), +s.car.z.toFixed(1), +lat.toFixed(2)]);\n    /* 严重出界：提前终止并重罚，别把算力浪费在飞出去的轨迹上 */\n    if (Math.abs(lat) > 35) { s.reward -= 40; s.earlyExit = true; done = true; break; }\n  }\n  if (s.i >= s.total) done = true;\n  return done;\n}\nfunction rx7SimResult(s) {\n  return { score: s.reward / (s.steps * s.dt + 1e-9), total: s.reward,\n    maxLat: +s.maxLat.toFixed(2), offFrames: s.offFrames, offRatio: s.offFrames / s.steps,\n    avgSpeed: +(s.speedSum / s.steps).toFixed(2), steps: s.steps,\n    earlyExit: s.earlyExit, trace: s.trace };\n}\nfunction rx7RunEpisode(AP, opt, C) {\n  var s = rx7SimCreate(AP, opt, C);\n  rx7SimAdvance(s, s.total + 1);\n  return rx7SimResult(s);\n}\n\n/* 适应度聚合：速度与贴中线给正分，脱轨/大偏差/提前终止重罚 */\nfunction rx7Aggregate(rows) {\n  var fitness = 0, penalty = 0, totalOff = 0, worstLat = 0;\n  for (var i = 0; i < rows.length; i++) {\n    var r = rows[i], sc = RX7_SCENARIOS[i];\n    fitness += sc.weight * r.score;\n    penalty += 60 * Math.max(0, r.offRatio - 0.04);\n    penalty += 8 * Math.max(0, r.maxLat - 8);\n    if (r.earlyExit) penalty += 25;\n    totalOff += r.offRatio;\n    if (r.maxLat > worstLat) worstLat = r.maxLat;\n  }\n  return { fitness: +(fitness - penalty).toFixed(4), raw: +fitness.toFixed(4),\n    penalty: +penalty.toFixed(3), offSum: +totalOff.toFixed(3),\n    worstLat: +worstLat.toFixed(2), rows: rows };\n}\nfunction rx7Evaluate(AP, detail, C) {\n  var rows = [], i, r;\n  for (i = 0; i < RX7_SCENARIOS.length; i++) {\n    r = rx7RunEpisode(AP, RX7_SCENARIOS[i], C);\n    rows.push({ name: RX7_SCENARIOS[i].name, score: +r.score.toFixed(3),\n      maxLat: r.maxLat, offRatio: +r.offRatio.toFixed(3),\n      avgSpeed: r.avgSpeed, earlyExit: r.earlyExit });\n  }\n  var a = rx7Aggregate(rows);\n  return detail ? a : a.fitness;\n}\n";
+var RX7_CORE_SRC = "/* ============================================================\n * RX7 ULTIMATE · 巡航控制 + 车辆动力学「纯函数核心」\n *\n * ★ 这是自学习模型的根基：游戏（tools/build.js 注入）与离线仿真器\n *   （tools/sim.js 用 vm 加载本文件）调用的是同一份源码，不存在两份\n *   实现漂移的风险。改这里 = 同时改了游戏和训练台。\n *\n * 约定：本文件内所有函数只依赖参数，不引用 IIFE 里的 car/ctrl/yawRate/\n * offTrack 等局部变量，也不依赖 DOM / THREE。工具函数通过 C 传入。\n *   C = { P, N, wrap, clamp, approach, projectTrack }\n *   st = { yawRate, offTrack, autoDrive }   —— 会被原地修改\n * ============================================================ */\n\nvar RX7_VEH = {\n  mass: 1240, g: 9.81, lf: 1.30, lr: 1.32, hcg: 0.46, Iz: 1950,\n  engine: 13200, brake: 9800, dragK: 0.42, roll: 150, maxSpeed: 78\n};\n\nfunction rx7TireForce(alpha, load, mu, clamp) {\n  var B = 8.6, C = 1.42, cap = mu * load;\n  return clamp(cap * Math.sin(C * Math.atan(B * alpha)), -cap, cap);\n}\n\n/* ------------------------------------------------------------\n * 自动巡航控制器\n * 前瞻用赛道切线（而非指向前瞻点）+ 累积转角上限 → 避免发卡弯选到对面\n * 速度用刹车距离模型反推 → 提前减速，不靠滑行\n * ESC 失稳只切油刹车，绝不夺转向权反打\n * 掉头保护仅在车头严重偏离切线时温和介入\n * ------------------------------------------------------------ */\nfunction rx7AutoControl(car, ctrl, st, k, dt, AP, C) {\n  var P = C.P, N = C.N, wrap = C.wrap, clamp = C.clamp;\n  var proj0 = C.projectTrack(car.x, car.z, k);\n  var spd0 = car.speed, lat0 = proj0.lat;\n\n  var lookDist = clamp(AP.lookBase + spd0 * AP.lookScale, AP.lookMin, AP.lookMax);\n  var ti = k, walked = 0, turned = 0;\n  for (var w = 0; w < 60 && walked < lookDist && turned < AP.turnLimit; w++) {\n    var na = ti % N, nb = (ti + 1) % N;\n    var ta = Math.atan2(P[na].tx, P[na].tz), tb = Math.atan2(P[nb].tx, P[nb].tz);\n    turned += Math.abs(wrap(tb - ta));\n    walked += Math.hypot(P[nb].x - P[na].x, P[nb].z - P[na].z);\n    ti++;\n  }\n  ti %= N;\n  var tp = P[ti], tq = P[(ti + (AP.tanMix | 0)) % N];\n  var want = Math.atan2(tp.tx + tq.tx, tp.tz + tq.tz);\n  var headErr = wrap(want - car.yaw);\n\n  /* v² = v弯² + 2·a·d，扫描前方所有弯道取最严约束。\n     BRK 故意低估可用减速度，放大触发距离，避免只靠滑行减速。 */\n  var VMAX = AP.VMAX, BRK = AP.BRK, allowed = VMAX, dist = 0;\n  for (var q = 0; q < (AP.scanPoints | 0) && dist < AP.scanDist; q++) {\n    var qa = (k + q) % N;\n    if (q > 0) {\n      var pa = P[(qa - 1 + N) % N], pb = P[qa];\n      dist += Math.hypot(pb.x - pa.x, pb.z - pa.z);\n    }\n    var cornerV = P[qa].v * AP.cornerScale;\n    var vHere = Math.sqrt(cornerV * cornerV + 2 * BRK * dist);\n    if (vHere < allowed) allowed = vHere;\n  }\n  var target = Math.max(AP.targetMin, Math.min(VMAX, allowed));\n\n  /* 静止时 moveYaw 噪声大，必须按速度门限跳过甩尾判定，否则起点原地停车 */\n  var slip = 0, unstable = false;\n  if (spd0 > AP.slipSpeedGate) {\n    slip = wrap(car.yaw - car.moveYaw);\n    unstable = Math.abs(slip) > AP.slipThreshold;\n  }\n  var targetBrk = spd0 > target + AP.brkHyst ? 1 : 0;\n  var targetThr = spd0 < target - AP.thrHyst ? 1 : 0;\n  if (unstable) { targetBrk = 1; targetThr = 0; }\n\n  var sg = clamp(AP.sgNum / Math.max(spd0, 10), AP.sgMin, AP.sgMax);\n  var kLat = clamp(AP.kLatBase + spd0 * AP.kLatScale, AP.kLatMin, AP.kLatMax);\n  ctrl.steerTarget = clamp(-headErr * sg - lat0 * kLat, -1, 1);\n  ctrl.thrTarget = targetThr;\n  ctrl.brkTarget = targetBrk;\n  ctrl.handbrake = 0;\n\n  var tanYaw = Math.atan2(P[k].tx, P[k].tz), yawGap = wrap(tanYaw - car.yaw);\n  if (Math.abs(yawGap) > AP.yawGapThreshold) {\n    car.yaw += yawGap * Math.min(1, AP.yawGapGain * dt);\n    st.yawRate *= AP.yawGapDamp;\n  }\n  return {\n    lat: lat0, target: target, spd0: spd0, steerTarget: ctrl.steerTarget,\n    allowed: allowed, unstable: unstable, slip: slip,\n    sg: sg, look: lookDist, tpV: tp.v\n  };\n}\n\n/* ------------------------------------------------------------\n * 车辆动力学：动态自行车模型 + Pacejka 简化轮胎 + 载荷转移\n * 巡航时启用侧滑自适应横摆阻尼，压住甩尾正反馈（系数来自自学习模型）\n * ------------------------------------------------------------ */\nfunction rx7PhysicsStep(car, ctrl, st, dt, AP, C) {\n  var clamp = C.clamp, wrap = C.wrap, approach = C.approach;\n  var V = RX7_VEH, spd = car.speed;\n  /* 车损/爆胎系统已移除：动力、抓地、极速、跑偏永远保持满值，\n     离线训练与游戏内手感使用同一条纯物理曲线，不再受碰撞状态污染。 */\n  var _powerScale = 1;\n  var _gripScale = 1;\n  var _vmax = V.maxSpeed;\n\n  var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)\n    ? 1.25 : (3.2 + Math.min(1.8, spd * 0.045));\n  ctrl.steer = approach(ctrl.steer, ctrl.steerTarget, sRate, dt);\n  ctrl.thr = approach(ctrl.thr, ctrl.thrTarget, ctrl.thrTarget > ctrl.thr ? 3.2 : 5.5, dt);\n  ctrl.brk = approach(ctrl.brk, ctrl.brkTarget, ctrl.brkTarget > ctrl.brk ? 6.0 : 8.0, dt);\n  var maxWheel = 0.38 / (1 + spd * 0.022);\n  var wheelAng = -ctrl.steer * maxWheel;\n\n  if (car.vx === undefined) { car.vx = spd; car.vy = 0; car.ax = 0; car.ay = 0; }\n  var vx = Math.max(0, car.vx), vy = car.vy || 0;\n  var sub = dt > 0.03 ? 2 : 1, h = dt / sub;\n  var adb = AP.yawDampBase, ath = AP.slipDampThreshold;\n  var adg = AP.yawDampGain, alim = AP.yawRateLimit;\n\n  for (var it = 0; it < sub; it++) {\n    var m = V.mass, g = V.g, lf = V.lf, lr = V.lr;\n    var baseMu = st.offTrack ? 0.52 : (ctrl.handbrake ? 0.88 : 1.12);\n    var totalN = m * g + V.dragK * 0.28 * vx * vx;\n    var Wf = totalN * lr / (lf + lr), Wr = totalN * lf / (lf + lr);\n    var dWlong = clamp(m * car.ax * V.hcg / (lf + lr), -0.42 * m * g, 0.42 * m * g);\n    Wf = clamp(Wf - dWlong, 700, m * g * 1.6);\n    Wr = clamp(Wr + dWlong, 700, m * g * 1.6);\n    var latLoad = clamp(Math.abs(car.ay) / g, 0, 1.25);\n    var mu = baseMu * (1 - 0.09 * latLoad) * _gripScale;\n    if (ctrl.handbrake) mu *= 0.66;\n\n    var safeV = Math.max(vx, 2.4);\n    /* 侧偏角符号反了会变成正反馈：越转越猛直到打转 */\n    var alphaF = wheelAng - Math.atan2(vy + lf * st.yawRate, safeV);\n    var alphaR = -Math.atan2(vy - lr * st.yawRate, safeV);\n    var FyF = rx7TireForce(alphaF, Wf, mu, clamp);\n    var FyR = rx7TireForce(alphaR, Wr, mu * (ctrl.handbrake ? 0.55 : 1), clamp);\n\n    var FxF = ctrl.thr * V.engine * _powerScale * (1 - Math.pow(clamp(vx / _vmax, 0, 1), 1.7));\n    var FxR = vx > 0.3 ? -ctrl.brk * V.brake : 0;\n    if (ctrl.handbrake) FxR -= 2400;\n    var cornerDrag = Math.min(2600, Math.abs(st.yawRate) * vx * 62);\n    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - (st.offTrack ? 1800 : 0);\n\n    var ax = Fx / m + vy * st.yawRate;\n    var ay = (FyF + FyR) / m - vx * st.yawRate;\n    vx = clamp(vx + ax * h, 0, _vmax);\n    vy += ay * h;\n    car.ax = ax; car.ay = ay;\n\n    st.yawRate += (lf * FyF - lr * FyR) / V.Iz * h;\n    if (st.autoDrive) {\n      var slipMag = Math.abs(wrap(car.yaw - car.moveYaw));\n      var yawDamp = slipMag > ath ? adb + (slipMag - ath) * adg : adb;\n      st.yawRate -= st.yawRate * yawDamp * h;\n      st.yawRate = clamp(st.yawRate, -alim, alim);\n    }\n    st.yawRate = clamp(st.yawRate, -2.9, 2.9);\n  }\n  car.yaw += st.yawRate * dt;\n  car.vx = vx; car.vy = vy;\n  var wvx = Math.sin(car.yaw) * vx + Math.cos(car.yaw) * vy;\n  var wvz = Math.cos(car.yaw) * vx - Math.sin(car.yaw) * vy;\n  var s = Math.hypot(wvx, wvz);\n  car.moveYaw = Math.atan2(wvx, wvz);\n  car.x += wvx * dt;\n  car.z += wvz * dt;\n  car.speed = s;\n  return wheelAng;\n}\n\n/* ============================================================\n * 仿真评估核心 —— exe 内置后台自学习器与 Node 训练台共用\n *\n * ★ 可步进设计：rx7SimCreate / rx7SimAdvance / rx7SimResult 把一次试跑\n *   拆成任意多的小片段。浏览器里按「每帧时间预算」推进，绝不卡住渲染；\n *   Node 训练台则一次性跑完。两者调用的是同一份控制/物理/评分源码。\n *\n * ★ 本段只依赖 Math 与基础语法（不碰 DOM/THREE/vm），因此在 Worker、\n *   主线程、Node vm context 三种环境里都能直接加载。\n * ============================================================ */\n\nvar RX7_SCENARIOS = [\n  { name: '起点起步',   idx: 0,    speed: 0,  seconds: 70, weight: 1.0 },\n  { name: 'idx160 高速', idx: 160, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx320 高速', idx: 320, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx480 高速', idx: 480, speed: 28, seconds: 12, weight: 1.1 },\n  { name: 'idx640 高速', idx: 640, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx720 高速', idx: 720, speed: 28, seconds: 12, weight: 1.0 },\n  { name: 'idx880 发卡', idx: 880, speed: 28, seconds: 14, weight: 1.5 },\n  { name: 'idx980 急弯', idx: 980, speed: 26, seconds: 14, weight: 1.5 },\n  { name: 'idx1100 高速', idx: 1100, speed: 30, seconds: 12, weight: 1.0 },\n  { name: 'idx1280 高速', idx: 1280, speed: 28, seconds: 14, weight: 1.3 },\n  { name: 'idx140 低速', idx: 140, speed: 12, seconds: 10, weight: 0.5 }\n];\n\nfunction rx7Wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }\nfunction rx7Clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }\nfunction rx7Approach(cur, target, rate, dt) {\n  var d = target - cur, step = rate * dt;\n  return Math.abs(d) <= step ? target : cur + (d > 0 ? step : -step);\n}\nfunction rx7ProjectTrack(x, z, k, P, N) {\n  var bestD = 1e18, bestLat = 0, bestK = k, bestT = 0;\n  for (var d = -2; d <= 1; d++) {\n    var a = (k + d + N) % N, b = (a + 1) % N, pa = P[a], pb = P[b];\n    var dx = pb.x - pa.x, dz = pb.z - pa.z, seg2 = dx * dx + dz * dz;\n    if (seg2 < 1e-6) continue;\n    var seg = Math.sqrt(seg2), t = rx7Clamp(((x - pa.x) * dx + (z - pa.z) * dz) / seg2, 0, 1);\n    var px = pa.x + dx * t, pz = pa.z + dz * t, ex = x - px, ez = z - pz, dd = ex * ex + ez * ez;\n    if (dd < bestD) {\n      bestD = dd;\n      bestLat = (x - px) * (-dz / seg) + (z - pz) * (dx / seg);\n      bestK = a; bestT = t;\n    }\n  }\n  return { lat: bestLat, k: bestK, t: bestT };\n}\nfunction rx7FindNearest(x, z, guess, P, N) {\n  var best = guess, bd = 1e18;\n  for (var d = -55; d <= 90; d++) {\n    var k = (guess + d + N * 2) % N, dx = P[k].x - x, dz = P[k].z - z, dd = dx * dx + dz * dz;\n    if (dd < bd) { bd = dd; best = k; }\n  }\n  if (bd > 200000) {\n    for (var j = 0; j < N; j++) {\n      var ax = P[j].x - x, az = P[j].z - z, ad = ax * ax + az * az;\n      if (ad < bd) { bd = ad; best = j; }\n    }\n  }\n  return best;\n}\n/* 构造仿真上下文：C 同时满足 rx7AutoControl / rx7PhysicsStep 的调用约定 */\nfunction rx7MakeSimContext(P, N) {\n  return {\n    P: P, N: N, wrap: rx7Wrap, clamp: rx7Clamp, approach: rx7Approach,\n    projectTrack: function (x, z, k) { return rx7ProjectTrack(x, z, k, P, N); },\n    findNearest: function (x, z, g) { return rx7FindNearest(x, z, g, P, N); }\n  };\n}\n\nfunction rx7SimCreate(AP, opt, C) {\n  opt = opt || {};\n  var idx = ((opt.idx || 0) % C.N + C.N) % C.N, p0 = C.P[idx];\n  var yaw0 = Math.atan2(p0.tx, p0.tz), dt = opt.dt || 1 / 60;\n  return {\n    AP: AP, C: C, dt: dt,\n    car: { x: p0.x, z: p0.z, yaw: yaw0, moveYaw: yaw0, speed: opt.speed || 0,\n      lastIdx: idx, vx: opt.speed || 0, vy: 0, ax: 0, ay: 0 },\n    ctrl: { steerTarget: 0, steer: 0, thrTarget: 0, thr: 0, brkTarget: 0, brk: 0, handbrake: 0 },\n    st: { yawRate: 0, offTrack: false, autoDrive: true },\n    total: Math.floor((opt.seconds || 60) / dt), i: 0,\n    reward: 0, maxLat: 0, offFrames: 0, speedSum: 0, steps: 0,\n    earlyExit: false, trace: [],\n    traceEvery: opt.trace ? Math.max(1, Math.round(0.2 / dt)) : 0\n  };\n}\n\n/* 推进最多 budgetSteps 个物理步；返回该工况是否已结束 */\nfunction rx7SimAdvance(s, budgetSteps) {\n  var C = s.C, n = Math.min(budgetSteps, s.total - s.i), done = false;\n  for (var q = 0; q < n; q++) {\n    var k = s.car.lastIdx;\n    rx7AutoControl(s.car, s.ctrl, s.st, k, s.dt, s.AP, C);\n    rx7PhysicsStep(s.car, s.ctrl, s.st, s.dt, s.AP, C);\n    s.car.lastIdx = C.findNearest(s.car.x, s.car.z, k);\n    var lat = C.projectTrack(s.car.x, s.car.z, s.car.lastIdx).lat;\n    s.st.offTrack = Math.abs(lat) > 6.6;\n    /* 固定权重：不读 AP.w*，否则模型会靠调高自己的奖励作弊 */\n    var latN = Math.abs(lat) / 6.6;\n    s.reward += (0.55 * Math.min(s.car.speed / 30, 1.2)\n      - 1.0 * Math.min(latN * latN, 2.56)\n      - 3.0 * (s.st.offTrack ? 1 : 0)\n      - 0.06 * Math.abs(s.ctrl.steerTarget)) * s.dt;\n    s.speedSum += s.car.speed; s.i++; s.steps++;\n    if (Math.abs(lat) > s.maxLat) s.maxLat = Math.abs(lat);\n    if (s.st.offTrack) s.offFrames++;\n    if (s.traceEvery && s.i % s.traceEvery === 0)\n      s.trace.push([+s.car.x.toFixed(1), +s.car.z.toFixed(1), +lat.toFixed(2)]);\n    /* 严重出界：提前终止并重罚，别把算力浪费在飞出去的轨迹上 */\n    if (Math.abs(lat) > 35) { s.reward -= 40; s.earlyExit = true; done = true; break; }\n  }\n  if (s.i >= s.total) done = true;\n  return done;\n}\nfunction rx7SimResult(s) {\n  return { score: s.reward / (s.steps * s.dt + 1e-9), total: s.reward,\n    maxLat: +s.maxLat.toFixed(2), offFrames: s.offFrames, offRatio: s.offFrames / s.steps,\n    avgSpeed: +(s.speedSum / s.steps).toFixed(2), steps: s.steps,\n    earlyExit: s.earlyExit, trace: s.trace };\n}\nfunction rx7RunEpisode(AP, opt, C) {\n  var s = rx7SimCreate(AP, opt, C);\n  rx7SimAdvance(s, s.total + 1);\n  return rx7SimResult(s);\n}\n\n/* 适应度聚合：速度与贴中线给正分，脱轨/大偏差/提前终止重罚 */\nfunction rx7Aggregate(rows) {\n  var fitness = 0, penalty = 0, totalOff = 0, worstLat = 0;\n  for (var i = 0; i < rows.length; i++) {\n    var r = rows[i], sc = RX7_SCENARIOS[i];\n    fitness += sc.weight * r.score;\n    penalty += 60 * Math.max(0, r.offRatio - 0.04);\n    penalty += 8 * Math.max(0, r.maxLat - 8);\n    if (r.earlyExit) penalty += 25;\n    totalOff += r.offRatio;\n    if (r.maxLat > worstLat) worstLat = r.maxLat;\n  }\n  return { fitness: +(fitness - penalty).toFixed(4), raw: +fitness.toFixed(4),\n    penalty: +penalty.toFixed(3), offSum: +totalOff.toFixed(3),\n    worstLat: +worstLat.toFixed(2), rows: rows };\n}\nfunction rx7Evaluate(AP, detail, C) {\n  var rows = [], i, r;\n  for (i = 0; i < RX7_SCENARIOS.length; i++) {\n    r = rx7RunEpisode(AP, RX7_SCENARIOS[i], C);\n    rows.push({ name: RX7_SCENARIOS[i].name, score: +r.score.toFixed(3),\n      maxLat: r.maxLat, offRatio: +r.offRatio.toFixed(3),\n      avgSpeed: r.avgSpeed, earlyExit: r.earlyExit });\n  }\n  var a = rx7Aggregate(rows);\n  return detail ? a : a.fitness;\n}\n";
 
 var RX7_WORKER_SRC = "/* ============================================================\n * RX7 ULTIMATE · exe 内置自学习引擎「狂飙」\n *\n * ★ 这是真正\"装在同一个 exe 里\"的学习器：用户打开游戏正常玩，\n *   引擎就在后台自己重跑 11 组工况、自己验证、自己进化参数。\n *   不需要外部 Node 服务、不需要打开训练台网页、不需要联网。\n *\n * 「狂飙」= 激进进化策略，相对旧版 (1+4)-ES 全面加码：\n *   · μ=3 精英父代池（旧版只有 1 个父代）\n *   · λ=8 候选/代（旧版 4）\n *   · 均匀 + 混合交叉重组（旧版纯变异）\n *   · 18% 随机移民：直接从全边界随机撒个体，防种群早熟\n *   · 每 10 代「暴走世代」：σ×2.5、扰动参数数翻三倍\n *   · Metropolis 概率接纳略差解进池尾，温度逐代衰减\n *   · σ 从 0.28 起、0.997 慢退火、下限 0.05（旧版 0.06→0.015）\n *   · 历史最优永不丢失，刷新即回注到当前驾驶\n *\n * 运行环境两种（同一份源码，由 auto-trainer.js 选择）：\n *   A. Web Worker：独立线程全速跑，完全不占渲染帧\n *   B. 主线程降级：每帧只给 3~4ms 预算分片推进\n *\n * 关键：step(budgetMs) 可中断，仿真拆成 rx7SimCreate/Advance/Result\n * 逐段推进，随时可停，因此绝不会造成掉帧或界面卡死。\n * ============================================================ */\n\nvar RX7Engine = (function () {\n  var ALGO_NAME = '狂飙';\n  var ALGO_FULL = '狂飙 · 激进进化策略';\n  var LAM = 8;                   // 每代候选数\n  var MU = 3;                    // 精英父代池规模\n  var CHUNK = 240;               // 每次推进的物理步数（约 3ms）\n  var MAX_HISTORY = 200;\n  var SIGMA0 = 0.28;             // 初始扰动强度\n  var SIGMA_MIN = 0.05;          // 退火下限（长期保持探索）\n  var ANNEAL = 0.997;            // 慢退火\n  var IMMIGRANT_RATE = 0.18;     // 随机移民概率\n  var RAMPAGE_EVERY = 10;        // 每几代一次暴走世代\n  var RAMPAGE_SIGMA = 2.5;       // 暴走世代 σ 放大\n  var METROPOLIS_DECAY = 0.996;  // 接纳差解的温度衰减\n  var now = (typeof performance !== 'undefined' && performance.now)\n    ? function () { return performance.now(); }\n    : function () { return Date.now(); };\n\n  var E = {\n    ready: false, C: null, bounds: null, keys: [], base: null,\n    gen: 0, evals: 0, improved: 0, sigma: SIGMA0,\n    parents: [],                // [{p:参数, f:得分}] 精英父代池\n    parent: null, parentScore: -Infinity,\n    best: null, bestScore: -Infinity,\n    pool: [], poolIdx: 0, genBest: null, baselineDone: false,\n    cur: null, justImproved: false, history: [], lastAction: '初始化',\n    immigrants: 0, rampage: false\n  };\n\n  function clone(o) { var r = {}, k; for (k in o) if (o.hasOwnProperty(k)) r[k] = o[k]; return r; }\n  function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }\n  function gauss() {\n    var u = 0, v = 0;\n    while (!u) u = Math.random();\n    while (!v) v = Math.random();\n    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);\n  }\n  function tempNow() { return Math.max(0.05, Math.pow(METROPOLIS_DECAY, E.gen)); }\n  function sigmaNow() {\n    return Math.max(SIGMA_MIN, E.sigma * Math.pow(ANNEAL, E.gen)) *\n      (E.rampage ? RAMPAGE_SIGMA : 1);\n  }\n\n  /* 随机移民：在全部边界内均匀撒一个全新个体，w* 权重保持出厂值 */\n  function randomIndividual() {\n    var c = clone(E.base), i, k, b;\n    for (i = 0; i < E.keys.length; i++) {\n      k = E.keys[i]; b = E.bounds[k];\n      c[k] = b[0] + Math.random() * (b[1] - b[0]);\n      if (k === 'scanPoints' || k === 'tanMix') c[k] = Math.round(c[k]);\n    }\n    return c;\n  }\n\n  /* 混合交叉：一半基因二选一，一半基因在两父代之间外推（BLX-α 风格） */\n  function crossover(a, b) {\n    var c = clone(a), i, k, lo, hi, span;\n    for (i = 0; i < E.keys.length; i++) {\n      k = E.keys[i];\n      if (Math.random() < 0.5) {\n        c[k] = Math.random() < 0.5 ? a[k] : b[k];\n      } else {\n        lo = Math.min(a[k], b[k]); hi = Math.max(a[k], b[k]); span = hi - lo;\n        c[k] = clampNum(lo - 0.25 * span + Math.random() * 1.5 * span,\n          E.bounds[k][0], E.bounds[k][1]);\n      }\n      if (k === 'scanPoints' || k === 'tanMix') c[k] = Math.round(c[k]);\n    }\n    return c;\n  }\n\n  function mutate(p, sg, nForce) {\n    var c = clone(p), n = nForce || (1 + Math.floor(Math.random() * 4)), i;\n    for (i = 0; i < n; i++) {\n      var k = E.keys[Math.floor(Math.random() * E.keys.length)], b = E.bounds[k], span = b[1] - b[0];\n      c[k] = clampNum(c[k] + gauss() * sg * span, b[0], b[1]);\n      if (k === 'scanPoints' || k === 'tanMix') c[k] = Math.round(c[k]);\n    }\n    return c;\n  }\n\n  function makePool() {\n    E.rampage = (E.gen > 0 && E.gen % RAMPAGE_EVERY === 0);\n    var a = [], sg = sigmaNow(), i;\n    if (E.rampage) E.lastAction = '第 ' + E.gen + ' 代：暴走世代 · σ 放大 ' + RAMPAGE_SIGMA + ' 倍';\n    for (i = 0; i < LAM; i++) {\n      if (Math.random() < IMMIGRANT_RATE) {\n        a.push(randomIndividual()); E.immigrants++;\n        continue;\n      }\n      var p1 = E.parents[Math.floor(Math.random() * E.parents.length)];\n      var p2 = E.parents[Math.floor(Math.random() * E.parents.length)];\n      a.push(mutate(crossover(p1.p, p2.p), sg,\n        E.rampage ? (6 + Math.floor(Math.random() * 5)) : 0));\n    }\n    return a;\n  }\n\n  function newCandidate(p) { return { params: p, scen: 0, rows: [], sim: null }; }\n\n  function finishCandidate(f) {\n    E.evals++;\n    if (!E.baselineDone) {\n      E.baselineDone = true;\n      E.parentScore = f;\n      if (f > E.bestScore) { E.bestScore = f; E.best = clone(E.parent); E.justImproved = true; }\n      E.parents = [{ p: clone(E.parent), f: f }];\n      E.lastAction = '当前参数复验完成 → 狂飙算法开始后台进化（每代 ' + LAM + ' 个候选）';\n      E.pool = makePool(); E.poolIdx = 0; E.genBest = { f: -Infinity, p: null };\n      E.cur = newCandidate(E.pool[0]);\n      return;\n    }\n    if (f > E.genBest.f) { E.genBest.f = f; E.genBest.p = clone(E.cur.params); }\n    E.poolIdx++;\n    if (E.poolIdx < E.pool.length) { E.cur = newCandidate(E.pool[E.poolIdx]); return; }\n\n    /* ---- 一代结束：精英池 + Metropolis 接纳，历史最优永不丢失 ---- */\n    var oldParentScore = E.parentScore;\n    E.gen++;\n    if (E.genBest.f > oldParentScore) {\n      E.improved++;\n      E.lastAction = '第 ' + E.gen + ' 代：父代提升 → ' + E.genBest.f.toFixed(3);\n    }\n    if (E.genBest.f > E.bestScore) {\n      E.bestScore = E.genBest.f; E.best = clone(E.genBest.p); E.justImproved = true;\n      E.lastAction = '第 ' + E.gen + ' 代：刷新历史最优 → ' + E.genBest.f.toFixed(3) + '（已应用）';\n    }\n\n    var merged = E.parents.slice();\n    merged.push({ p: clone(E.genBest.p), f: E.genBest.f });\n    if (E.best) merged.push({ p: clone(E.best), f: E.bestScore });\n    merged.sort(function (x, y) { return y.f - x.f; });\n    /* 近似同分解去重，保住池子的多样性 */\n    var uniq = [], u, j, dup;\n    for (u = 0; u < merged.length && uniq.length < MU + 3; u++) {\n      dup = false;\n      for (j = 0; j < uniq.length; j++)\n        if (Math.abs(merged[u].f - uniq[j].f) < 1e-6) { dup = true; break; }\n      if (!dup) uniq.push(merged[u]);\n    }\n    E.parents = uniq.slice(0, MU);\n    /* 温度高时故意把略差解塞进池尾，防止整池收敛到一个局部最优 */\n    if (uniq.length > MU && Math.random() < tempNow() * 0.4) {\n      var idx = MU + Math.floor(Math.random() * Math.min(3, uniq.length - MU));\n      if (uniq[idx]) E.parents[MU - 1] = { p: clone(uniq[idx].p), f: uniq[idx].f };\n    }\n    E.parent = clone(E.parents[0].p);\n    E.parentScore = E.parents[0].f;\n\n    E.history.push({ gen: E.gen, best: +E.bestScore.toFixed(3), cur: +E.parentScore.toFixed(3) });\n    if (E.history.length > MAX_HISTORY) E.history.shift();\n    E.pool = makePool(); E.poolIdx = 0; E.genBest = { f: -Infinity, p: null };\n    E.cur = newCandidate(E.pool[0]);\n  }\n\n  function snapshot() {\n    return {\n      ready: E.ready,\n      algo: ALGO_NAME, algoFull: ALGO_FULL, lam: LAM, mu: MU,\n      immigrants: E.immigrants, rampage: E.rampage, temp: +tempNow().toFixed(3),\n      gen: E.gen, evals: E.evals, improved: E.improved,\n      sigma: +sigmaNow().toFixed(4),\n      bestScore: isFinite(E.bestScore) ? +E.bestScore.toFixed(4) : null,\n      curScore: isFinite(E.parentScore) ? +E.parentScore.toFixed(4) : null,\n      bestParams: E.best ? clone(E.best) : null,\n      parentParams: E.parent ? clone(E.parent) : null,\n      justImproved: E.justImproved,\n      lastAction: E.lastAction,\n      history: E.history.slice(-MAX_HISTORY)\n    };\n  }\n\n  var api = {\n    /* msg: { P:[{x,z,tx,tz,v,s,h}...], bounds, base, start:{params,best,gen,sigma,bestScore,algo} } */\n    init: function (msg) {\n      E.C = rx7MakeSimContext(msg.P, msg.P.length);\n      E.bounds = msg.bounds; E.base = msg.base;\n      E.keys = [];\n      for (var k in E.bounds)\n        if (E.bounds.hasOwnProperty(k) && !/^w[A-Z]/.test(k)) E.keys.push(k);\n      var st = msg.start || {};\n      E.parent = clone(st.params && st.params.VMAX ? st.params : msg.base);\n      E.best = clone(st.best && st.best.VMAX ? st.best : E.parent);\n      E.gen = st.gen || 0;\n      /* 旧算法存档的 σ 很小，直接沿用会让「狂飙」一启动就退化成保守搜索 */\n      E.sigma = (st.algo === ALGO_NAME && typeof st.sigma === 'number' && isFinite(st.sigma))\n        ? st.sigma : SIGMA0;\n      E.bestScore = (typeof st.bestScore === 'number' && isFinite(st.bestScore))\n        ? st.bestScore : -Infinity;\n      E.parentScore = -Infinity;\n      E.parents = [];\n      E.immigrants = 0; E.rampage = false;\n      E.pool = [clone(E.parent)]; E.poolIdx = 0;\n      E.genBest = { f: -Infinity, p: null }; E.baselineDone = false;\n      E.justImproved = false; E.history = [];\n      E.cur = newCandidate(E.pool[0]);\n      E.ready = true;\n      E.lastAction = '狂飙算法已启动 · 正在复验当前参数（后台运行，不影响游戏）';\n      return snapshot();\n    },\n\n    /* 推进最多 budgetMs 毫秒的仿真；返回状态快照。可随时中断、随时继续。 */\n    step: function (budgetMs) {\n      if (!E.ready) return snapshot();\n      var t0 = now(), guard = 0;\n      while (now() - t0 < budgetMs && guard++ < 4000) {\n        if (!E.cur.sim) {\n          E.cur.sim = rx7SimCreate(E.cur.params, RX7_SCENARIOS[E.cur.scen], E.C);\n        }\n        var done = rx7SimAdvance(E.cur.sim, CHUNK);\n        if (!done) continue;\n        var r = rx7SimResult(E.cur.sim);\n        E.cur.rows.push({ name: RX7_SCENARIOS[E.cur.scen].name,\n          score: +r.score.toFixed(3), maxLat: r.maxLat,\n          offRatio: +r.offRatio.toFixed(3), avgSpeed: r.avgSpeed,\n          earlyExit: r.earlyExit });\n        E.cur.sim = null; E.cur.scen++;\n        if (E.cur.scen < RX7_SCENARIOS.length) continue;\n        /* 11 组工况全部跑完 → 用共用的适应度公式结算这个候选 */\n        var agg = rx7Aggregate(E.cur.rows);\n        finishCandidate(agg.fitness);\n      }\n      var out = snapshot();\n      E.justImproved = false;   /* 交给主线程消费一次即可 */\n      return out;\n    },\n    snapshot: snapshot,\n    isReady: function () { return E.ready; }\n  };\n  return api;\n})();\n\n/* Worker 环境才挂消息适配；主线程降级时用 new Function(...) 取 RX7Engine，\n   这里不会覆盖 window.onmessage，也不会污染游戏全局。 */\nif (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' &&\n    self instanceof WorkerGlobalScope) {\n  self.onmessage = function (e) {\n    var m = e.data || {};\n    if (m.type === 'init') {\n      self.postMessage({ type: 'ready', state: RX7Engine.init(m) });\n    } else if (m.type === 'step') {\n      self.postMessage({ type: 'state', state: RX7Engine.step(m.budget || 45) });\n    } else if (m.type === 'snapshot') {\n      self.postMessage({ type: 'state', state: RX7Engine.snapshot() });\n    }\n  };\n}\n";
 
@@ -9148,8 +8692,6 @@ scene.traverse(function(o){
 RX7Render.init();
 RX7UI.init();
 RX7AIPanel.init();
-RX7Damage.init();
-RX7Tires.init();
 window.RX7Auto=RX7Auto;window.RX7AIPanel=RX7AIPanel;window.RX7Trainer=RX7Trainer;
 /* 联机对象显式挂到 window：既方便控制台排查「原版连没连上」，也供端到端验证读取 */
 window.RX7_CFG=RX7_CFG;window.RX7UI=RX7UI;window.RX7Net=RX7Net;
@@ -9157,7 +8699,7 @@ window.RX7_CORE_SRC=RX7_CORE_SRC;window.RX7_WORKER_SRC=RX7_WORKER_SRC;
 window.__rx7track={N:N,LAP:LAP,P:P.map(function(p){return [p.x,p.z,p.tx,p.tz,p.v,p.s];})};
 /* 内置后台自学习：打开程序即自动开始，无需任何外部服务 / 联网 */
 if(!/[?&]ainolearn=1/.test(location.search)){try{RX7Trainer.start();}catch(e){console.warn("RX7Trainer",e);}}
-window.__rx7dbg=function(){var _p=projectTrack(car.x,car.z,car.lastIdx);return {x:car.x,z:car.z,speed:car.speed,yaw:car.yaw,moveYaw:car.moveYaw,vx:car.vx,vy:car.vy,ax:car.ax,ay:car.ay,yawRate:yawRate,thr:ctrl.thr,brk:ctrl.brk,steer:ctrl.steer,steerTarget:ctrl.steerTarget,offTrack:offTrack,lastIdx:car.lastIdx,lat:_p.lat,N:N,tpv:P[(car.lastIdx+1)%N].v,auto:window.__rx7auto||null,pitch:carPitch.rotation.x,roll:carPitch.rotation.z,autoParams:RX7Auto.snapshot(),dmg:RX7Damage.damage,health:RX7Damage.health,tire:{FL:RX7Tires.integrity.FL,FR:RX7Tires.integrity.FR,RL:RX7Tires.integrity.RL,RR:RX7Tires.integrity.RR},blown:{FL:RX7Tires.blown.FL,FR:RX7Tires.blown.FR,RL:RX7Tires.blown.RL,RR:RX7Tires.blown.RR},trainer:(typeof RX7Trainer!=="undefined"?RX7Trainer.stats():null),train:(function(){var _s=RX7Auto.stats();return {gen:_s.gen,score:_s.score,bestScore:_s.bestScore,running:_s.running,improved:_s.improved};})()};};
+window.__rx7dbg=function(){var _p=projectTrack(car.x,car.z,car.lastIdx);return {x:car.x,z:car.z,speed:car.speed,yaw:car.yaw,moveYaw:car.moveYaw,vx:car.vx,vy:car.vy,ax:car.ax,ay:car.ay,yawRate:yawRate,thr:ctrl.thr,brk:ctrl.brk,steer:ctrl.steer,steerTarget:ctrl.steerTarget,offTrack:offTrack,lastIdx:car.lastIdx,lat:_p.lat,N:N,tpv:P[(car.lastIdx+1)%N].v,auto:window.__rx7auto||null,pitch:carPitch.rotation.x,roll:carPitch.rotation.z,autoParams:RX7Auto.snapshot(),trainer:(typeof RX7Trainer!=="undefined"?RX7Trainer.stats():null),train:(function(){var _s=RX7Auto.stats();return {gen:_s.gen,score:_s.score,bestScore:_s.bestScore,running:_s.running,improved:_s.improved};})()};};
 window.__rx7set=function(o){if(o.idx!==undefined){var _p=P[o.idx%N];car.x=_p.x;car.z=_p.z;car.lastIdx=o.idx%N;car.yaw=Math.atan2(_p.tx,_p.tz);car.moveYaw=car.yaw;yawRate=0;car.vx=0;car.vy=0;}if(o.speed!==undefined){car.vx=o.speed;car.vy=0;car.speed=o.speed;}return window.__rx7dbg();};
 /* 逐千米对比：把车摆到 idx 并直接瞬移相机到静止追尾位（不靠 lerp），   然后冻结物理——这样每张截图都是确定性的、车不会飞。 */
 window.__rx7freeze=false;

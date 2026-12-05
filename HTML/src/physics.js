@@ -91,19 +91,11 @@ function rx7CollideGuardRail() {
 function stepVehiclePhysics(dt, spd) {
   var AP = (typeof RX7Auto !== 'undefined') ? RX7Auto.get() : null;
   if (!AP) AP = RX7_AUTO_DEFAULTS;
-  var TS = (typeof RX7Tires !== 'undefined') ? RX7Tires.scale() :
-    { grip: 1, dragN: 0, vmaxScale: 1, pull: 0 };
+  /* 车损/爆胎已移除：物理状态只有赛车本身，任何撞击都不再改变动力/抓地/极速。 */
   var st = {
     yawRate: yawRate,
     offTrack: offTrack,
-    autoDrive: (typeof autoDrive !== 'undefined' && autoDrive),
-    /* 车辆损毁：性能系数由 rx7PhysicsStep 从 st.dmg 读取，与 UE 同规格 */
-    dmg: (typeof RX7Damage !== 'undefined') ? RX7Damage.damage : 0,
-    /* 1.1.1R1 爆胎效果：与 UE 版同一组四个数 */
-    tireGrip: TS.grip,
-    tireDragN: TS.dragN,
-    tireVmaxScale: TS.vmaxScale,
-    tirePull: TS.pull
+    autoDrive: (typeof autoDrive !== 'undefined' && autoDrive)
   };
   var C = { clamp: clamp, wrap: wrap, approach: approach };
   var wheelAng = rx7PhysicsStep(car, ctrl, st, dt, AP, C);
@@ -112,25 +104,14 @@ function stepVehiclePhysics(dt, spd) {
   var railHit = rx7CollideGuardRail();
   if (railHit > 0) {
     yawRate += RX7RailHitInfo.yawImpulse;
-    /* 撞护栏扣耐久：impact 与 UE 版 ClampToGuardRail 同口径，冷却在 RX7Damage 内部 */
-    if (typeof RX7Damage !== 'undefined') {
-      RX7Damage.onHit(railHit, car.speed, RX7RailHitInfo.side, RX7RailHitInfo.frontBias);
-    }
-    if (typeof RX7Tires !== 'undefined') {
-      RX7Tires.onHit(railHit, car.speed, RX7RailHitInfo.side, RX7RailHitInfo.frontBias);
-    }
   }
-  if (typeof RX7Tires !== 'undefined') RX7Tires.update(dt, car.speed, ctrl.steer);
 
   var slip = Math.max(Math.abs(car.vy || 0), Math.abs(yawRate * RX7_VEH.lr));
   var gripF = clamp(1 - slip / 5.5, 0, 1);
   var diff = wrap(car.yaw - car.moveYaw);
   spd = car.speed;
   return { speed: spd, a: car.ax, gripF: gripF, diff: diff,
-           slip: slip, wheelAng: wheelAng, railHit: railHit,
-           dmg: (typeof RX7Damage !== 'undefined') ? RX7Damage.damage : 0,
-           tire: (typeof RX7Tires !== 'undefined') ? RX7Tires.integrity : null,
-           blown: (typeof RX7Tires !== 'undefined') ? RX7Tires.blown : null };
+           slip: slip, wheelAng: wheelAng, railHit: railHit };
 }
 
 /* 漂移量（供轮胎痕迹 / 音效使用） */

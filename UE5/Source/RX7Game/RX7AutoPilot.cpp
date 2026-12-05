@@ -775,6 +775,8 @@ void URX7AutoPilot::SetAutoEnabled(bool bOn)
 		}
 		MovThrottle = 0.f;
 		SmoothedSteer = 0.f;
+		SmoothedThrottle = 0.f;
+		SmoothedBrake = 0.f;
 		CurrentTargetSpeedKmh = 0.f;
 	}
 }
@@ -816,12 +818,9 @@ void URX7AutoPilot::UpdateCameraMotion(float DeltaTime, float SpeedCmS, float St
 	if (RX7VisualRoot)
 	{
 	FRotator VR = RX7VisualRoot->GetRelativeRotation();
-	/* 车损撞击抖动：只抖车体，不抖相机（相机 Roll 下面仍强制清零） */
-	const float ShakeT = (float)FPlatformTime::Seconds();
-	const float ShakeRoll = DamageShake > 0.f ? DamageShake * 1.8f * FMath::Sin(ShakeT * 17.f) : 0.f;
-	const float ShakePitch = DamageShake > 0.f ? DamageShake * 1.2f * FMath::Sin(ShakeT * 23.f) : 0.f;
-	VR.Roll = VisualLeanRoll + ShakeRoll;
-	VR.Pitch = VisualPitch + ShakePitch;
+	/* 车损撞击抖动已随车损系统一并移除，车体只保留弯道侧倾与俯仰。 */
+	VR.Roll = VisualLeanRoll;
+	VR.Pitch = VisualPitch;
 	RX7VisualRoot->SetRelativeRotation(VR);
 	}
 	FRotator CR = ActiveCam->GetComponentRotation();
@@ -1219,8 +1218,7 @@ void URX7AutoPilot::PushUIState(const FVector& Loc, float Speed)
 	UChaosWheeledVehicleMovementComponent* NetMov = OwnerPawn
 		? OwnerPawn->FindComponentByClass<UChaosWheeledVehicleMovementComponent>() : nullptr;
 	const float NetSteer = NetMov ? NetMov->GetSteeringInput() : 0.f;
-	const int32 TireMask = (bTireBlown[0] ? 1 : 0) | (bTireBlown[1] ? 2 : 0) |
-		(bTireBlown[2] ? 4 : 0) | (bTireBlown[3] ? 8 : 0);
+	/* 车损/爆胎系统已移除，不再计算 TireMask。 */
 
 	FString Json = FString::Printf(
 		TEXT("{\"speed\":%.3f,\"rpm\":%.0f,\"gear\":%d,\"lap\":%.3f,\"best\":%.3f,")
@@ -1229,6 +1227,7 @@ void URX7AutoPilot::PushUIState(const FVector& Loc, float Speed)
 		TEXT("\"bgGen\":%d,\"bgEval\":%d,\"bgBest\":%.2f,\"bgApplied\":%d,\"bgAlgo\":\"%s\",")
 		TEXT("\"peers\":%d,\"rtt\":%d,\"relay\":%s,\"connected\":%s,\"status\":\"%s\",")
 		TEXT("\"netX\":%.2f,\"netZ\":%.2f,\"netY\":%.2f,\"netYaw\":%.2f,\"netSteer\":%.3f,")
+		/* 车损/爆胎系统已移除：仍保留字段以兼容联机与旧 UI，但永远推送中性值。 */
 		TEXT("\"view\":%d,\"car\":\"%s\",\"time\":\"%s\",\"sound\":%s,\"steer\":%.3f,\"dmg\":%.1f,\"dp\":%d,")
 		TEXT("\"tFL\":%.0f,\"tFR\":%.0f,\"tRL\":%.0f,\"tRR\":%.0f,\"tb\":%d}"),
 		SpdMs, Rpm, Gear, LapTime, BestLap,
@@ -1247,8 +1246,8 @@ void URX7AutoPilot::PushUIState(const FVector& Loc, float Speed)
 		TEXT("false"), TEXT("false"), TEXT("本地驾驶"),
 		Loc.X, Loc.Y, Loc.Z, NetYaw, NetSteer,
 		ViewMode, TEXT("FC"), *LightName,
-		bEngineSound ? TEXT("true") : TEXT("false"), NetSteer, CarDamage, CarDamageParts,
-		TireIntegrity[0], TireIntegrity[1], TireIntegrity[2], TireIntegrity[3], TireMask);
+		bEngineSound ? TEXT("true") : TEXT("false"), NetSteer, 0.f, 0,
+		100.f, 100.f, 100.f, 100.f, 0);
 
 	WebUI->PushState(Json);
 }
@@ -1638,34 +1637,12 @@ int32 URX7AutoPilot::FindNearest(float X, float Y, int32 Guess) const
 	return Best;
 }
 
-/* ===== 车辆损毁 + 1.1.1R1 四轮胎压：公式与 HTML 逐条一致 ===== */
+/* ===== 车损/爆胎系统已移除（用户要求「送走」）=====
+   护栏撞击只保留物理反弹与横摆冲量；动力、抓地、极速、跑偏永远满值。
+   下列函数保留空壳只为兼容既有调用点与联机字段，不再改变任何手感。 */
 void URX7AutoPilot::WearTiresFromHit(float Impact, float SpeedMs, int32 Side, float FrontBias)
 {
-	if (!(Impact > 0.f))
-	{
-		return;
-	}
-	/* Side: +1=右侧护栏 / -1=左侧；槽位 0=FL 1=FR 2=RL 3=RR */
-	const int32 Slots[2] = { Side > 0 ? 1 : 0, Side > 0 ? 3 : 2 };
-	const float Fb = FMath::Clamp(FrontBias, 0.25f, 0.85f);
-	const float Wear = FMath::Min(1.f, Impact) *
-		(0.35f + FMath::Min(1.f, FMath::Max(0.f, SpeedMs) / 30.f)) * 90.f;
-	for (int32 i = 0; i < 2; ++i)
-	{
-		const int32 Slot = Slots[i];
-		if (bTireBlown[Slot])
-		{
-			continue;
-		}
-		const float Bias = (Slot <= 1) ? Fb : (1.f - Fb);
-		TireIntegrity[Slot] = FMath::Max(0.f, TireIntegrity[Slot] - Wear * Bias);
-		if (TireIntegrity[Slot] <= 0.f)
-		{
-			bTireBlown[Slot] = true;
-			UE_LOG(LogTemp, Warning, TEXT("RX7TIRE blown slot=%d side=%d"), Slot, Side);
-		}
-	}
-	UpdateTireEffects(0.f, 0.f);
+	(void)Impact; (void)SpeedMs; (void)Side; (void)FrontBias;
 }
 
 int32 URX7AutoPilot::DamagePartBits(int32 Side, float FrontBias) const
@@ -1694,48 +1671,13 @@ int32 URX7AutoPilot::DamagePartBits(int32 Side, float FrontBias) const
 
 void URX7AutoPilot::ApplyDamage(float Impact, float SpeedMs, int32 Side, float FrontBias)
 {
-	if (!(Impact > 0.f))
-	{
-		return;
-	}
-	/* 连续蹭墙冷却 0.45s，防止每帧重复扣同一撞击 */
-	const double Now = FPlatformTime::Seconds();
-	if (Now - LastDamageTime < 0.45)
-	{
-		return;
-	}
-	LastDamageTime = Now;
-	const float Hurt = FMath::Min(1.f, Impact) *
-		(0.35f + FMath::Min(1.f, FMath::Max(0.f, SpeedMs) / 45.f)) * 6.f;
-	CarHealth = FMath::Max(0.f, CarHealth - Hurt);
-	CarDamage = 100.f - CarHealth;
-	CarDamageParts |= DamagePartBits(Side, FrontBias);
-	DamageShake = FMath::Min(1.f, FMath::Max(DamageShake, Hurt / 6.f));
-	WearTiresFromHit(Impact, SpeedMs, Side, FrontBias);
-	UpdateDamageVisual(0.f);
-	UE_LOG(LogTemp, Warning, TEXT("RX7DMG hit=%.2f hurt=%.1f health=%.1f dmg=%.1f parts=%d"),
-		Impact, Hurt, CarHealth, CarDamage, CarDamageParts);
+	(void)Impact; (void)SpeedMs; (void)Side; (void)FrontBias;
 }
 
 void URX7AutoPilot::UpdateTireEffects(float DeltaTime, float SpeedCmS)
 {
-	int32 Blown = 0, Left = 0, Right = 0;
-	float Worn = 0.f;
-	for (int32 i = 0; i < 4; ++i)
-	{
-		Worn += 100.f - TireIntegrity[i];
-		if (!bTireBlown[i]) { continue; }
-		++Blown;
-		if (i == 0 || i == 2) { ++Left; } else { ++Right; }
-	}
-	/* UE +Y 是右、yaw 正=右转：右胎爆胎要向 +yaw 跑偏。 */
-	TirePull = (Right - Left) * 0.10f;
-	TireGrip = FMath::Clamp(1.f - 0.18f * Blown - 0.08f * (Worn / 400.f), 0.35f, 1.f);
-	TireDragN = 920.f * Blown;
-	TireVmaxScale = FMath::Clamp(1.f - 0.06f * Blown, 0.6f, 1.f);
-	ApplyTireVisual();
-
-	/* Chaos 轮胎附着：全局按车损/爆胎数缩放，爆胎轮再单独乘 0.45。
+	(void)DeltaTime; (void)SpeedCmS;
+	/* 四轮附着永远满值：修复旧爆胎版本可能残留的 Chaos 摩擦缩放。
 	   轮序与四轮胎槽一致：0=FL 1=FR 2=RL 3=RR。 */
 	APawn* Owner = Cast<APawn>(GetOwner());
 	if (UChaosWheeledVehicleMovementComponent* Mov = Owner
@@ -1743,51 +1685,39 @@ void URX7AutoPilot::UpdateTireEffects(float DeltaTime, float SpeedCmS)
 	{
 		for (int32 Wheel = 0; Wheel < 4; ++Wheel)
 		{
-			const float WheelGrip = TireGrip * (bTireBlown[Wheel] ? 0.45f : 1.f);
-			Mov->SetWheelFrictionMultiplier(Wheel, WheelGrip);
-			Mov->SetWheelSlipGraphMultiplier(Wheel, WheelGrip);
+			Mov->SetWheelFrictionMultiplier(Wheel, 1.f);
+			Mov->SetWheelSlipGraphMultiplier(Wheel, 1.f);
 		}
 	}
-
-	APawn* Pawn = Cast<APawn>(GetOwner());
-	UPrimitiveComponent* Root = Pawn ? Cast<UPrimitiveComponent>(Pawn->GetRootComponent()) : nullptr;
-	if (!Root || SpeedCmS < 80.f)
-	{
-		return;
-	}
-	if (TireDragN > 0.f)
-	{
-		const FVector Fwd = Pawn->GetActorForwardVector();
-		Root->AddForce(-Fwd * TireDragN, NAME_None, true);
-		FVector Ang = Root->GetPhysicsAngularVelocityInDegrees();
-		Ang.Z = FMath::Clamp(Ang.Z + TirePull * DeltaTime * 57.2958f, -180.f, 180.f);
-		Root->SetPhysicsAngularVelocityInDegrees(Ang);
-	}
+	TireGrip = 1.f;
+	TireDragN = 0.f;
+	TireVmaxScale = 1.f;
+	TirePull = 0.f;
+	ApplyTireVisual();
 }
 
 void URX7AutoPilot::ApplyTireVisual()
 {
-	auto ApplySlot = [](const TArray<TObjectPtr<USceneComponent>>& Arr, float Integrity, bool bBlown)
+	/* 轮胎永远保持原厂尺寸，不再有爆胎压扁视觉。 */
+	auto ResetSlot = [](const TArray<TObjectPtr<USceneComponent>>& Arr)
 	{
-		const float W = FMath::Clamp(Integrity / 100.f, 0.f, 1.f);
-		const float Flat = bBlown ? 0.66f : (1.f - 0.06f * (1.f - W));
-		const float Wide = bBlown ? 1.08f : 1.f;
 		for (USceneComponent* Pivot : Arr)
 		{
 			if (Pivot)
 			{
-				Pivot->SetRelativeScale3D(FVector(Wide, Flat, Flat));
+				Pivot->SetRelativeScale3D(FVector::OneVector);
 			}
 		}
 	};
-	ApplySlot(RX7TirePivotsFL, TireIntegrity[0], bTireBlown[0]);
-	ApplySlot(RX7TirePivotsFR, TireIntegrity[1], bTireBlown[1]);
-	ApplySlot(RX7TirePivotsRL, TireIntegrity[2], bTireBlown[2]);
-	ApplySlot(RX7TirePivotsRR, TireIntegrity[3], bTireBlown[3]);
+	ResetSlot(RX7TirePivotsFL);
+	ResetSlot(RX7TirePivotsFR);
+	ResetSlot(RX7TirePivotsRL);
+	ResetSlot(RX7TirePivotsRR);
 }
 
 void URX7AutoPilot::RepairVehicle()
 {
+	/* 已无车损可修：只把旧状态字段复位，保证联机/UI 读到中性值。 */
 	CarHealth = 100.f;
 	CarDamage = 0.f;
 	CarDamageParts = 0;
@@ -1800,24 +1730,19 @@ void URX7AutoPilot::RepairVehicle()
 	}
 	UpdateTireEffects(0.f, 0.f);
 	UpdateDamageVisual(0.f);
-	UE_LOG(LogTemp, Warning, TEXT("RX7DMG repaired + tires"));
 }
 
 void URX7AutoPilot::UpdateDamageVisual(float DeltaTime)
 {
-	if (DamageShake > 0.f)
-	{
-		DamageShake = FMath::Max(0.f, DamageShake - DeltaTime * 1.4f);
-	}
-	const float D = CarDamage / 100.f;
+	(void)DeltaTime;
+	/* 车身永远恢复原厂白色，撞击不再改变颜色。 */
 	for (UMaterialInstanceDynamic* Mid : RX7BodyMIDs)
 	{
 		if (!Mid)
 		{
 			continue;
 		}
-		Mid->SetVectorParameterValue(TEXT("BaseColor"),
-			FLinearColor(1.f - 0.42f * D, 1.f - 0.50f * D, 1.f - 0.55f * D, 1.f));
+		Mid->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor::White);
 	}
 }
 
@@ -2011,12 +1936,12 @@ void URX7AutoPilot::ApplyHTMLPhysicsBridge(float DeltaTime,
 		}
 	}
 
-	/* 车损/爆胎口径与 HTML 完全一致 */
-	const float Damage = FMath::Clamp(CarDamage / 100.f, 0.f, 1.f);
-	const float PowerScale = 1.f - 0.30f * Damage;
-	const float GripScale = (1.f - 0.15f * Damage) * FMath::Clamp(TireGrip, 0.35f, 1.f);
-	const float Vmax = 78.f * (1.f - 0.20f * Damage) * FMath::Clamp(TireVmaxScale, 0.6f, 1.f);
-	const float TireDrag = FMath::Max(0.f, TireDragN);
+	/* 车损/爆胎系统已移除：动力、抓地、极速、跑偏永远满值，
+	   与 HTML src/auto-core.js::rx7PhysicsStep() 的中性状态逐条同源。 */
+	constexpr float PowerScale = 1.f;
+	constexpr float GripScale = 1.f;
+	constexpr float Vmax = 78.f;
+	constexpr float TireDrag = 0.f;
 
 	/* UE 的 steer 正=右，Pacejka 里 wheelAng 也取正=右（HTML 的负号来自坐标系差异） */
 	const float Steer = Mov->GetSteeringInput();
@@ -2138,25 +2063,17 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 	/* 镜头手感：转向倾斜 + 速度 FOV（手动/自动都生效） */
 	const float FrameSpeed = FMath::Abs(Mov->GetForwardSpeed());
 
-	/* 1.1.1R1 护栏碰撞：同口径耐久伤害 + 当侧轮胎扣压 + 水平反弹/横摆冲量 */
+	/* 护栏碰撞只保留水平反弹与横摆冲量；不再扣车损/胎压。 */
 	int32 HitSide = 0;
 	float HitFrontBias = 0.6f;
-	const float RailImpact = ClampToGuardRail(Pawn, HitSide, HitFrontBias);
-	if (RailImpact > 0.f)
-	{
-		ApplyDamage(RailImpact, FrameSpeed / 100.f, HitSide, HitFrontBias);
-	}
-	UpdateDamageVisual(DeltaTime);
-	/* 爆胎参数每帧刷新：抓地/滚阻/极速/跑偏 + 压扁视觉 */
+	ClampToGuardRail(Pawn, HitSide, HitFrontBias);
+	(void)HitSide; (void)HitFrontBias;
+	/* 保持四轮附着满值（同时修复旧版本可能残留的爆胎摩擦缩放）。 */
 	UpdateTireEffects(DeltaTime, FrameSpeed);
 
-	/* 车损 + 爆胎性能衰减：手动/自驾同样生效；自驾输出点还会再按此系数给油 */
-	const float PowerScale = (1.f - 0.30f * (CarDamage / 100.f)) * TireVmaxScale;
-	const float CurThrottle = Mov->GetThrottleInput();
-	if (CurThrottle > 0.f)
-	{
-		Mov->SetThrottleInput(CurThrottle * PowerScale);
-	}
+	/* ★ 车损/爆胎油门衰减已彻底移除。旧版这里每帧把 GetThrottleInput()
+	   再乘一次 PowerScale，任何一次擦墙后油门都会被逐帧复利式压到接近 0，
+	   这就是 UE 版「像上世纪老车、没劲」的根因。 */
 	/* RX7 轮子跟着车速转（半径约 32cm）。
 	   ★★ 12-03 飞轮根治（不要回退到"每帧改 Location+Rotation 做补偿"的写法）：
 	   四轮 GLB 顶点把轮心 bake 在 mesh 局部坐标里。以前每帧同时 SetRelativeLocation +
@@ -2246,7 +2163,15 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	if (!bEnabled || GRX7TrackNum < 2)
 	{
-		/* 手动模式同样享受 HTML 同款轮胎/载荷/横摆手感 */
+		/* 手动模式同样享受 HTML 同款油门/刹车 approach 与轮胎/载荷/横摆手感。 */
+		const float ThrTarget = Mov->GetThrottleInput();
+		const float BrkTarget = Mov->GetBrakeInput();
+		const float ThrRate = ThrTarget > SmoothedThrottle ? 3.2f : 5.5f;
+		const float BrkRate = BrkTarget > SmoothedBrake ? 6.0f : 8.0f;
+		SmoothedThrottle = Approach(SmoothedThrottle, ThrTarget, ThrRate, DeltaTime);
+		SmoothedBrake = Approach(SmoothedBrake, BrkTarget, BrkRate, DeltaTime);
+		Mov->SetThrottleInput(SmoothedThrottle);
+		Mov->SetBrakeInput(SmoothedBrake);
 		ApplyHTMLPhysicsBridge(DeltaTime, Mov, false);
 		MaybeDropSkid();
 		return;
@@ -2347,10 +2272,8 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 			2.f * BRK * Dist);
 		Allowed = FMath::Min(Allowed, VHere);
 	}
-	/* 车损降低极速（与 HTML vmax = 1 - 0.20*d 同规格） */
-	const float Target = FMath::Clamp(
-		Allowed * (1.f - 0.20f * (CarDamage / 100.f)),
-		RX7AutoParams::TargetMin, VMAX);
+	/* 车损极速衰减已移除：目标速度只由赛道与自学习参数决定。 */
+	const float Target = FMath::Clamp(Allowed, RX7AutoParams::TargetMin, VMAX);
 
 	/* 4. 输出控制 */
 	const float Sg = FMath::Clamp(
@@ -2373,10 +2296,17 @@ void URX7AutoPilot::TickComponent(float DeltaTime, ELevelTick TickType,
 	SmoothedSteer = Approach(SmoothedSteer, SteerTarget, SRate, DeltaTime);
 
 	Mov->SetSteeringInput(SmoothedSteer);
-	const float Thr = (Speed < Target - RX7AutoParams::ThrHyst) ? 1.f : 0.f;
-	Mov->SetThrottleInput(Thr * PowerScale);
-	MovThrottle = Thr;
-	Mov->SetBrakeInput(Speed > Target + RX7AutoParams::BrkHyst ? 1.f : 0.f);
+	/* ★ 油门/刹车走 HTML 同款 approach：给油慢一点、收油快一点，
+	   刹车介入快、松开快，体感与 HTML「竞速赛车、动力满」一致。 */
+	const float ThrTarget = (Speed < Target - RX7AutoParams::ThrHyst) ? 1.f : 0.f;
+	const float BrkTarget = (Speed > Target + RX7AutoParams::BrkHyst) ? 1.f : 0.f;
+	const float ThrRate = ThrTarget > SmoothedThrottle ? 3.2f : 5.5f;
+	const float BrkRate = BrkTarget > SmoothedBrake ? 6.0f : 8.0f;
+	SmoothedThrottle = Approach(SmoothedThrottle, ThrTarget, ThrRate, DeltaTime);
+	SmoothedBrake = Approach(SmoothedBrake, BrkTarget, BrkRate, DeltaTime);
+	Mov->SetThrottleInput(SmoothedThrottle);
+	Mov->SetBrakeInput(SmoothedBrake);
+	MovThrottle = SmoothedThrottle;
 	Mov->SetHandbrakeInput(false);
 
 	/* 在线自学习：每帧观测，脱轨判据 15 米（与 HTML 版 offTrack 同口径） */

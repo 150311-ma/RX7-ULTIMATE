@@ -4,7 +4,7 @@
 import os, zipfile, hashlib
 
 SRC = r'D:/UEWork/RX7Game/Packaged/Windows/RX7Game'
-OUT = r'D:/Desktop/我的游戏/游戏本体/RX7 UE5 安装程序/RX7Game.data'
+OUT = r'D:/Desktop/我的应用/软件/玄七赛车/UE版/旋七游戏数据.data'
 EXCLUDE_NAMES = {'km_cmd.txt', 'km_ack.txt'}
 
 def md5(p):
