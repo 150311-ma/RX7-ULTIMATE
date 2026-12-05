@@ -21,7 +21,7 @@ DATA_NAMES = ("旋七游戏数据.data", "RX7Game.data")
 APP_TITLE = "旋七终极版 · 虚幻五安装程序"
 # UE 版版本号：功能更新递增 minor，修复更新递增 patch（1.0.0 → 1.1.0 → 1.1.1 ...）。
 # 桌面绿色版目录名也要同步改，别让安装器和文件夹版本号对不上。
-UE_VERSION = "2.0.0"
+UE_VERSION = "2.1.0"
 EXE_REL = os.path.join("RX7Game", "Binaries", "Win64", "RX7Game-Win64-Shipping.exe")
 
 

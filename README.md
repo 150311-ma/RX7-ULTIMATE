@@ -3,7 +3,7 @@
 双版本驾驶模拟器仓库（HTML 轻量版 + 虚幻五写实版）：
 
 - `HTML/`：轻量网页版，版本 `1.1.1-R1`。唯一真相源是 `HTML/rx7_source.html`，构建产物是 `HTML/dist/index.html`。
-- `UE5/`：UE5 写实版，版本 `2.0.0`。核心源码是 `UE5/Source/RX7Game/RX7AutoPilot.cpp/.h`，UI 层是 `UE5/Content/RX7UI/ui.html`。
+- `UE5/`：虚幻五写实版，版本 `2.1.0`。核心源码是 `UE5/Source/RX7Game/RX7AutoPilot.cpp/.h`，UI 层是 `UE5/Content/RX7UI/ui.html`。
 
 ## 功能基线
 
@@ -12,14 +12,14 @@
 - UE CEF UI 已与 HTML 原版逐像素对齐：固定 `zoom=1`，不再按窗口宽度缩放。
 - HTML 主打轻量；UE5 主打写实照片级。
 - 双版 UI 共用科幻 HUD 皮肤（12-01 切角霓虹面板 + 12-05 全息动画层）：扫描光带、面板呼吸描边、按钮扫光、转速条流动纹、开始页故障闪烁。动画只用 transform/opacity，不额外吃 GPU。
-- 性能基线：后台自学习泵降到 1 Hz、worker 预算 12 ms、UE CEF 不再重复 rAF 推进；UE 帧率上限 60 FPS。真树 HISM 增加 300 m 簇剔除后，同机由 31 FPS / GPU 99% 提升到 60 FPS / GPU 39%；内部分辨率回到 85%。Release v2.0.0 的 `RX7Game.data` 已包含这套优化。
+- 性能基线：后台自学习泵降到 1 Hz、worker 预算 12 ms、UE CEF 不再重复 rAF 推进；UE 帧率上限 60 FPS。真树 HISM 增加 300 m 簇剔除后，同机由 31 FPS / GPU 99% 提升到 60 FPS / GPU 39%；内部分辨率回到 85%。Release v2.1.0 的 `RX7Game.data` 已包含这套优化。
 
 ## 大文件说明
 
 GitHub 单文件上限 100 MB，因此 UE5 的 414 MB 游戏数据包 `RX7Game.data` 不作为仓库普通文件保存，改为在本仓库的 Releases 中发布：
 
-- `RX7Game.data`：UE5 2.0.0 完整游戏数据
-- `RX7-Installer-2.0.0.exe`：UE5 2.0.0 图形化安装器（Release 附件用 ASCII 文件名，避免中文名被客户端改写）
+- `RX7Game.data`：虚幻五 2.1.0 完整游戏数据
+- `RX7-Installer-2.1.0.exe`：虚幻五 2.1.0 图形化安装器（Release 附件用 ASCII 文件名，避免中文名被客户端改写）
 - 安装时把两者放在同一目录，双击安装器即可
 
 仓库内保留 `UE5/Installer/RX7安装程序.exe` 作为小体积安装器副本；桌面交付已改为中文：`旋七安装程序.exe`、`旋七游戏数据.data`、`旋七轻量版 1.1.1修订1.exe`、`旋七安卓版.apk`。Release 附件仍用 ASCII 文件名，这是 GitHub 对中文附件改名的限制，不属于交付端命名。

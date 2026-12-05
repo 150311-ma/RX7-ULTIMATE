@@ -6,7 +6,7 @@ import shutil
 import hashlib
 
 SRC = r'D:/UEWork/RX7Game/Packaged/Windows/RX7Game'
-DST = r'D:/Desktop/我的游戏/游戏本体/UE5 版本 2.0.0/RX7Game'
+DST = r'D:/Desktop/我的游戏/游戏本体/旋七虚幻五版 2.1.0/RX7Game'
 
 
 def md5(p):
@@ -58,6 +58,14 @@ for rel, sp in src_files.items():
     dp = os.path.join(DST, rel)
     if not os.path.exists(dp) or md5(dp) != md5(sp):
         bad.append(rel)
+
+# 根目录中文启动器：复制（不改名）launcher stub，保留原英文壳作为兼容入口。
+root_dir = os.path.dirname(DST)
+stub_src = os.path.join(root_dir, 'RX7Game.exe')
+stub_cn = os.path.join(root_dir, '旋七驾驶.exe')
+if os.path.isfile(stub_src):
+    if not os.path.isfile(stub_cn) or md5(stub_cn) != md5(stub_src):
+        shutil.copy2(stub_src, stub_cn)
 
 print('SRC_FILES', len(src_files))
 print('COPIED', copied, 'SAME', same, 'REMOVED_EXTRA', removed)
