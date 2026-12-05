@@ -182,6 +182,50 @@
     box-shadow:0 0 26px rgba(100,246,230,.24),inset 0 0 18px rgba(100,246,230,.12);
     animation:rx7Pulse 2.6s ease-in-out infinite}
   @keyframes rx7Pulse{50%{box-shadow:0 0 40px rgba(100,246,230,.42),inset 0 0 24px rgba(100,246,230,.20)}}
+
+  /* ===== 12-05 · HOLO ANIMATION LAYER =====
+     叠在 12-01 霓虹皮肤上的动态层。动画只用 transform / opacity，
+     不动画阴影、滤镜或大面积背景，避免把刚压到 39% 的 GPU 又吃回来。 */
+  :root{--hud:#7df9ff}
+  #hudFx{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+  #hudFx::before{content:"";position:absolute;inset:0;
+    background-image:linear-gradient(rgba(125,249,255,.022) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(125,249,255,.022) 1px,transparent 1px);
+    background-size:64px 64px}
+  #hudFx::after{content:"";position:absolute;left:0;right:0;top:0;height:14vh;
+    background:linear-gradient(180deg,transparent,rgba(125,249,255,.06),transparent);
+    animation:rxSweepY 8s linear infinite;will-change:transform}
+  @keyframes rxSweepY{from{transform:translate3d(0,-20vh,0)}to{transform:translate3d(0,120vh,0)}}
+
+  .panel{position:relative}
+  .panel::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,var(--hud),transparent);
+    animation:rxBreath 4s ease-in-out infinite;pointer-events:none}
+  @keyframes rxBreath{0%,100%{opacity:.2}50%{opacity:.9}}
+
+  #brand::after{content:"";position:absolute;right:12px;top:14px;width:5px;height:5px;border-radius:50%;
+    background:var(--hud);box-shadow:0 0 8px var(--hud);animation:rxBlink 1.6s steps(2,end) infinite}
+  @keyframes rxBlink{50%{opacity:.15}}
+
+  .btn::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(105deg,transparent 30%,rgba(125,249,255,.28) 50%,transparent 70%);
+    transform:translate3d(-110%,0,0)}
+  .btn:hover::after{animation:rxSwipe .65s ease-out}
+  @keyframes rxSwipe{to{transform:translate3d(210%,0,0)}}
+
+  #gear{animation:rxBreath 2.8s ease-in-out infinite}
+  #rpmFill{position:relative;overflow:hidden}
+  #rpmFill::after{content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(115deg,rgba(255,255,255,.24) 0 5px,transparent 5px 13px);
+    animation:rxStripes 1s linear infinite}
+  @keyframes rxStripes{to{transform:translate3d(18px,0,0)}}
+
+  #loader h1{animation:rxGlitch 5.5s infinite}
+  @keyframes rxGlitch{0%,16%,18%,100%{opacity:1;transform:translateX(0)}17%{opacity:.62;transform:translateX(2px)}}
+  #loader .sub{animation:rxBreath 2.4s ease-in-out infinite}
+
+  #toast.on{animation:rxGlitch .5s ease-out}
+  #offroad.on{animation:rxBlink .7s steps(2,end) infinite}
 </style>
 
 <style id="rx7UltimateStyle">
@@ -258,6 +302,7 @@
 <body>
 <div id="view"></div>
 <div id="vignette"></div>
+<div id="hudFx"></div>
 
 <div id="top">
   <div class="panel" id="brand"><b>MAZDA RX-7 / NORDSCHLEIFE</b><span>3D DRIVING SIMULATOR · 20.8 KM · REAL-TIME LIGHT</span></div>
