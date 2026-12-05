@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Mazda RX-7 · 纽博格林北环 3D 驾驶模拟器</title>
+<title>旋七终极版 · 纽博格林北环驾驶模拟器</title>
 <style>
   :root{
     --cyan:#6ff0e0; --amber:#ffb35c; --red:#ff5a5a; --panel:rgba(9,16,22,.72);
@@ -234,41 +234,44 @@
 <div id="hudFx"></div>
 
 <div id="top">
-  <div class="panel" id="brand"><b>MAZDA RX-7 / NORDSCHLEIFE</b><span>3D DRIVING SIMULATOR · 20.8 KM · REAL-TIME LIGHT</span></div>
-  <div class="panel" id="sector"><div class="k">SECTOR / 路段</div><div class="v" id="secName">Start / Finish</div><div class="d" id="secKm">0.0 km</div></div>
+  <div class="panel" id="brand"><b>旋七第三代 · 北环赛道</b><span>三维驾驶模拟器 · 20.8 公里 · 实时光照</span></div>
+  <div class="panel" id="sector"><div class="k">路段</div><div class="v" id="secName">起点 / 终点</div><div class="d" id="secKm">0.0 公里</div></div>
 </div>
 
 <div id="dash">
   <div class="panel" id="dialWrap"><canvas id="dial" width="308" height="308"></canvas><div id="gear">N</div></div>
   <div class="panel" id="rpmWrap">
-    <div class="lab"><span>ROTARY 13B · RPM</span><span id="rpmNum">1000</span></div>
+    <div class="lab"><span>转子引擎 · 转速</span><span id="rpmNum">1000</span></div>
     <div id="rpmBar"><div id="rpmFill"></div></div>
     <div id="times">
-      <div><i>LAP 圈速</i><b id="lapTime">--:--.---</b></div>
-      <div><i>BEST 最佳</i><b id="bestTime">--:--.---</b></div>
+      <div><i>圈速</i><b id="lapTime">--:--.---</b></div>
+      <div><i>最佳</i><b id="bestTime">--:--.---</b></div>
     </div>
-    <div id="dmgWrap"><span>车损 DAMAGE</span><div id="dmgBar"><i id="dmgFill"></i></div><b id="dmgNum">0%</b></div>
-    <div id="tireWrap"><span>TYRE 轮胎</span><i class="tp" id="tFL">FL 100%</i><i class="tp" id="tFR">FR 100%</i><i class="tp" id="tRL">RL 100%</i><i class="tp" id="tRR">RR 100%</i></div>
+    <div id="dmgWrap"><span>车损</span><div id="dmgBar"><i id="dmgFill"></i></div><b id="dmgNum">0%</b></div>
+    <div id="dmgPartWrap"><span>车况</span><b id="dmgPart">车身完好</b></div>
+    <div id="tireWrap"><span>轮胎</span><i class="tp" id="tFL">左前 100%</i><i class="tp" id="tFR">右前 100%</i><i class="tp" id="tRL">左后 100%</i><i class="tp" id="tRR">右后 100%</i></div>
+    <div id="tireMsgWrap"><span>胎况</span><b id="tireMsg" class="ok">四胎正常 · 抓地良好</b></div>
+    <div id="handlingWrap"><span>操控</span><b id="handling" class="ok">一切正常</b></div>
   </div>
 </div>
 
-<div class="panel" id="mapBox"><div class="lab">NORDSCHLEIFE / 赛道图</div><canvas id="minimap" width="336" height="336"></canvas></div>
+<div class="panel" id="mapBox"><div class="lab">北环 / 赛道图</div><canvas id="minimap" width="336" height="336"></canvas></div>
 
 <div id="tools">
-  <div class="btn" id="bView"><b>C</b>视角 CHASE</div>
-  <div class="btn" id="bCar"><b>G</b>车型 FD</div>
+  <div class="btn" id="bView"><b>C</b>视角 追尾</div>
+  <div class="btn" id="bCar"><b>G</b>车型 旋七</div>
   <div class="btn" id="bTime"><b>T</b>光照 正午</div>
-  <div class="btn" id="bAuto"><b>P</b>自动巡航 OFF</div>
-  <div class="btn" id="bSound"><b>M</b>引擎声 ON</div>
+  <div class="btn" id="bAuto"><b>P</b>自动巡航 关闭</div>
+  <div class="btn" id="bSound"><b>M</b>引擎声 开启</div>
   <div class="btn" id="bReset"><b>R</b>回到赛道</div>
   <div class="btn" id="bRepair"><b>B</b>修复车辆</div>
   <div class="btn" id="bHelp"><b>H</b>操作说明</div>
 </div>
 
 <div id="toast"></div>
-<div id="offroad">OFF TRACK · 离开赛道</div>
+<div id="offroad">离开赛道</div>
 <div class="panel" id="help">
-  <h3>驾驶操作 / CONTROLS</h3>
+  <h3>驾驶操作</h3>
   <div class="row"><span><kbd>W</kbd> / <kbd>↑</kbd> 油门</span><span><kbd>S</kbd> / <kbd>↓</kbd> 刹车</span></div>
   <div class="row"><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> 转向</span><span><kbd>空格</kbd> 手刹漂移</span></div>
   <div class="row"><span>手机：左下拖动方向盘（松手自动回正）</span><span>右下 油门 / 刹车</span></div>
@@ -293,13 +296,13 @@
 
 <div id="touch">
   <div id="wheel" class="wheel" aria-label="虚拟方向盘">
-    <div class="wFace" id="wheelFace"><div class="wMark"></div><span>STEER</span></div>
+    <div class="wFace" id="wheelFace"><div class="wMark"></div><span>方向</span></div>
   </div>
   <div class="tbtn" id="tb">刹车</div><div class="tbtn" id="tg">油门</div>
 </div>
 
 <div id="loader">
-  <h1>MAZDA RX-7</h1><div class="sub">NÜRBURGRING NORDSCHLEIFE · DRIVING SIMULATOR</div>
+  <h1>旋七终极版</h1><div class="sub">纽博格林北环 · 三维驾驶模拟器</div>
   <div id="bar"><div id="barFill"></div></div>
   <div class="stat" id="loadStat">正在准备三维场景…</div>
   <button id="start">开 始 驾 驶</button>
@@ -4853,7 +4856,7 @@ var yawRate=0;
 function approach(cur,target,rate,dt){var d=target-cur,step=rate*dt;
   return Math.abs(d)<=step?target:cur+(d>0?step:-step);}
 var viewMode=0,autoDrive=false,muted=false,started=false,offTrack=false;
-var viewNames=['CHASE 追尾','BUMPER 车头','CINEMA 电影'];
+var viewNames=['追尾视角','车头视角','电影视角'];
 addEventListener('keydown',function(e){
   keys[e.code]=true;
   if(e.code==='KeyC')cycleView();
@@ -4914,8 +4917,8 @@ function resetCar(){
   if(typeof RX7Tires!=="undefined")RX7Tires.reset();
   toast('已回到赛道 · R');
 }
-function toggleAuto(){autoDrive=!autoDrive;$('bAuto').innerHTML='<b>P</b>自动巡航 '+(autoDrive?'ON':'OFF');toast('自动巡航 '+(autoDrive?'开启':'关闭'));}
-function toggleSound(){muted=!muted;$('bSound').innerHTML='<b>M</b>引擎声 '+(muted?'OFF':'ON');
+function toggleAuto(){autoDrive=!autoDrive;$('bAuto').innerHTML='<b>P</b>自动巡航 '+(autoDrive?'开启':'关闭');toast('自动巡航 '+(autoDrive?'开启':'关闭'));}
+function toggleSound(){muted=!muted;$('bSound').innerHTML='<b>M</b>引擎声 '+(muted?'关闭':'开启');
   if(audioObj)audioObj.g.gain.setTargetAtTime(0,AudioCtx.currentTime,0.05);}
 $('bView').onclick=cycleView;$('bTime').onclick=function(){setTime(timeIdx+1);};
 $('bCar').onclick=switchCar;
@@ -5154,7 +5157,7 @@ function tick(){
   $('lapTime').textContent=fmt(car.elapsed-car.lapStart);
   $('bestTime').textContent=fmt(car.best);
   $('secName').textContent=sectorName(sNow);
-  $('secKm').textContent=(sNow/1000).toFixed(1)+' km / '+(LAP/1000).toFixed(1)+' km';
+  $('secKm').textContent=(sNow/1000).toFixed(1)+' 公里 / '+(LAP/1000).toFixed(1)+' 公里';
   $('offroad').classList.toggle('on',offTrack&&spd>2);
   drawDial(kmh,rpm);drawMap(k);
   renderer.render(scene,camera);

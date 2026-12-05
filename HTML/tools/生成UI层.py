@@ -129,6 +129,7 @@ LEARN_BOUNDS = (
 )
 
 learn_block = (
+    read_src('feedback.js') + '\n' +
     read_src('autopilot.js') + '\n' + LEARN_BOUNDS +
     'var RX7_CORE_SRC = ' + json.dumps(read_src('auto-core.js'), ensure_ascii=False) + ';\n' +
     'var RX7_WORKER_SRC = ' + json.dumps(read_src('auto-trainer-worker.js'), ensure_ascii=False) + ';\n' +
@@ -174,10 +175,13 @@ var state = {
   status: '未连接',
   view: 0, car: 'FC', time: '正午', sound: true,
   dmg: 0,
+  /* 部件级车损位掩码：bit0=前杠 bit1=后杠 bit2=左前翼子板 bit3=右前翼子板
+     bit4=左后翼子板 bit5=右后翼子板；与 HTML 的 RX7Damage.parts 同口径。 */
+  dp: 0,
   /* 1.1.1R1 四轮胎压：C++ 每 0.1s 推 tFL/tFR/tRL/tRR 与 tb 爆胎位掩码 */
   tFL: 100, tFR: 100, tRL: 100, tRR: 100, tb: 0
 };
-var VIEW_NAME = ['CHASE', '引擎盖', '远景'];
+var VIEW_NAME = ['追尾视角', '车头视角', '电影视角'];
 function $(id) { return document.getElementById(id); }
 function setText(id, v) { var e = $(id); if (e) e.textContent = v; }
 function setHTML(id, v) { var e = $(id); if (e) e.innerHTML = v; }
@@ -203,7 +207,7 @@ window.RX7Bridge = {
     render();
   },
   /* UE 侧按键后回写按钮文案 */
-  setAuto: function (on) { state.auto = !!on; setHTML('bAuto', '<b>P</b>自动巡航 ' + (on ? 'ON' : 'OFF')); },
+  setAuto: function (on) { state.auto = !!on; setHTML('bAuto', '<b>P</b>自动巡航 ' + (on ? '开启' : '关闭')); },
   setLearn: function (on) { state.learn = !!on; }
 };
 
@@ -217,7 +221,7 @@ function render() {
   setText('bestTime', fmt(state.best));
   var sNow = (state.k >= 0 && P[state.k]) ? (state.k / N) * 20832 : 0;
   setText('secName', sectorName(sNow));
-  setText('secKm', (sNow / 1000).toFixed(1) + ' km / 20.8 km');
+  setText('secKm', (sNow / 1000).toFixed(1) + ' 公里 / 20.8 公里');
   var off = $('offroad'); if (off) off.classList.toggle('on', !!state.off && state.speed > 2);
   /* 车辆损毁 HUD：与 HTML 版同一组 DOM id / 同一口径 */
   var df = $('dmgFill'); if (df) df.style.width = Math.max(0, Math.min(100, state.dmg || 0)) + '%';
@@ -226,20 +230,34 @@ function render() {
   /* 1.1.1R1 四轮胎压 HUD：与 HTML 版同一组 DOM id / 同一爆胎位掩码 */
   var TIRE_IDS = ['tFL', 'tFR', 'tRL', 'tRR'];
   var TIRE_BITS = [1, 2, 4, 8];
+  var TIRE_CN = ['左前', '右前', '左后', '右后'];
+  var TIRE_VALS = {FL: 100, FR: 100, RL: 100, RR: 100};
   for (var ti = 0; ti < 4; ti++) {
     var tp = $(TIRE_IDS[ti]);
-    if (!tp) continue;
     var tv = Math.max(0, Math.min(100, Number(state[TIRE_IDS[ti]] || 0)));
+    TIRE_VALS[TIRE_IDS[ti]] = tv;
+    if (!tp) continue;
     var blown = ((state.tb || 0) & TIRE_BITS[ti]) !== 0;
-    tp.textContent = blown ? '爆' : (Math.round(tv) + '%');
+    tp.textContent = blown ? (TIRE_CN[ti] + '爆') : (TIRE_CN[ti] + ' ' + Math.round(tv) + '%');
+    tp.title = TIRE_CN[ti] + '轮胎完整度 ' + Math.round(tv) + '%' + (blown ? '（已爆胎）' : '');
     tp.className = 'tp' + (blown ? ' blown' : (tv < 35 ? ' warn' : ''));
   }
+  /* 部件级车损 / 爆胎 / 操控下降：数值由 C++ 推，中文文案与 HTML 共用 feedback.js */
+  if (typeof RX7Feedback !== 'undefined') {
+    setText('dmgPart', RX7Feedback.partText(state.dp || 0, state.dmg || 0));
+    setText('tireMsg', RX7Feedback.tireText(state.tb || 0, TIRE_VALS));
+    setText('handling', RX7Feedback.handlingText(state.dmg || 0, state.tb || 0, TIRE_VALS));
+    var tm = $('tireMsg');
+    if (tm) tm.className = (state.tb || 0) ? 'blown' : 'ok';
+    var hw = $('handling');
+    if (hw) hw.className = ((state.dmg || 0) > 0 || (state.tb || 0)) ? 'warn' : 'ok';
+  }
   /* 工具按钮文案跟随 UE 真实状态，否则点完按钮看着像没反应 */
-  setHTML('bAuto', '<b>P</b>自动巡航 ' + (state.auto ? 'ON' : 'OFF'));
-  setHTML('bView', '<b>C</b>视角 ' + (VIEW_NAME[state.view | 0] || 'CHASE'));
-  setHTML('bCar', '<b>G</b>车型 ' + (state.car || 'FC'));
+  setHTML('bAuto', '<b>P</b>自动巡航 ' + (state.auto ? '开启' : '关闭'));
+  setHTML('bView', '<b>C</b>视角 ' + (VIEW_NAME[state.view | 0] || '追尾视角'));
+  setHTML('bCar', '<b>G</b>车型 ' + (state.car || '旋七'));
   setHTML('bTime', '<b>T</b>光照 ' + (state.time || '正午'));
-  setHTML('bSound', '<b>M</b>引擎声 ' + (state.sound ? 'ON' : 'OFF'));
+  setHTML('bSound', '<b>M</b>引擎声 ' + (state.sound ? '开启' : '关闭'));
   drawDial(kmh, state.rpm);
   drawMap(state.k);
 
@@ -475,7 +493,7 @@ if (/[?&]demo=1/.test(location.search)) {
       score: 0.25 + 0.1 * Math.sin(t), bestScore: 0.42,
       learnSec: t, bgGen: Math.floor(t / 3), bgEval: Math.floor(t / 1.5),
       bgBest: 5.31, bgApplied: Math.floor(t / 9),
-      peers: 2, rtt: 48, relay: false, connected: true, status: '已连接 · nordschleife'
+      peers: 2, rtt: 48, relay: false, connected: true, status: '已连接 · 北环房间'
     });
   }, 100);
 }
@@ -485,7 +503,7 @@ html = """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>RX7 UI</title>
+<title>旋七驾驶界面</title>
 <style>
 %s
 /* ===== UE 覆盖层适配 ===== */

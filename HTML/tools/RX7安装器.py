@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""RX7 ULTIMATE · UE5 图形化安装程序。
+"""旋七终极版 · 虚幻五图形化安装程序。
 
-用法：把本脚本用 PyInstaller 打成 exe，和 RX7Game.data（整个游戏目录的 zip）
+用法：把本脚本用 PyInstaller 打成 exe，和「旋七游戏数据.data」（整个游戏目录的 zip）
 放在同一个文件夹，用户双击 exe 即可选择目录安装并建立桌面快捷方式。
 
 设计约束：
@@ -17,8 +17,8 @@ import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-DATA_NAME = "RX7Game.data"
-APP_TITLE = "RX7 ULTIMATE · UE5 安装程序"
+DATA_NAMES = ("旋七游戏数据.data", "RX7Game.data")
+APP_TITLE = "旋七终极版 · 虚幻五安装程序"
 # UE 版版本号：功能更新递增 minor，修复更新递增 patch（1.0.0 → 1.1.0 → 1.1.1 ...）。
 # 桌面绿色版目录名也要同步改，别让安装器和文件夹版本号对不上。
 UE_VERSION = "2.0.0"
@@ -35,8 +35,8 @@ def base_dir():
 def default_install():
     for drive in ("D:\\", "C:\\"):
         if os.path.isdir(drive):
-            return os.path.join(drive, "RX7 ULTIMATE")
-    return os.path.join(os.path.expanduser("~"), "RX7 ULTIMATE")
+            return os.path.join(drive, "旋七终极版")
+    return os.path.join(os.path.expanduser("~"), "旋七终极版")
 
 
 def font_family():
@@ -80,8 +80,8 @@ class Installer:
 
     def _build(self):
         f = self.fam
-        tk.Label(self.root, text="RX7 ULTIMATE", font=(f, 24, "bold"), fg="#16324f").pack(pady=(24, 4))
-        tk.Label(self.root, text="Mazda RX-7 · 纽北驾驶模拟器 · UE5 写实版 " + UE_VERSION,
+        tk.Label(self.root, text="旋七终极版", font=(f, 24, "bold"), fg="#16324f").pack(pady=(24, 4))
+        tk.Label(self.root, text="旋七第三代 · 北环驾驶模拟器 · 虚幻五写实版 " + UE_VERSION,
                  font=(f, 11)).pack(pady=(0, 20))
 
         box = tk.LabelFrame(self.root, text="安装位置", font=(f, 11))
@@ -112,9 +112,15 @@ class Installer:
     def _install(self):
         if self.running:
             return
-        data = os.path.join(base_dir(), DATA_NAME)
-        if not os.path.isfile(data):
-            messagebox.showerror("错误", "找不到游戏数据文件：\n" + data)
+        data = ""
+        for name in DATA_NAMES:
+            candidate = os.path.join(base_dir(), name)
+            if os.path.isfile(candidate):
+                data = candidate
+                break
+        if not data:
+            messagebox.showerror("错误", "找不到游戏数据文件：\n" +
+                                 " / ".join(DATA_NAMES))
             return
         target = self.path.get().strip()
         if not target or os.path.isfile(target):
@@ -154,11 +160,11 @@ class Installer:
             exe = os.path.join(target, EXE_REL)
             if not os.path.isfile(exe):
                 return
-            sc = shell.CreateShortCut(os.path.join(shell.Desktop, "RX7 ULTIMATE.lnk"))
+            sc = shell.CreateShortCut(os.path.join(shell.Desktop, "旋七终极版.lnk"))
             sc.TargetPath = exe
             sc.WorkingDirectory = os.path.dirname(exe)
             sc.IconLocation = exe
-            sc.Description = "RX7 ULTIMATE · UE5"
+            sc.Description = "旋七终极版 · 虚幻五写实驾驶模拟器"
             sc.save()
         except Exception as exc:
             print("shortcut skipped:", exc)

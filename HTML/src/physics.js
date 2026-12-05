@@ -114,7 +114,7 @@ function stepVehiclePhysics(dt, spd) {
     yawRate += RX7RailHitInfo.yawImpulse;
     /* 撞护栏扣耐久：impact 与 UE 版 ClampToGuardRail 同口径，冷却在 RX7Damage 内部 */
     if (typeof RX7Damage !== 'undefined') {
-      RX7Damage.onHit(railHit, car.speed);
+      RX7Damage.onHit(railHit, car.speed, RX7RailHitInfo.side, RX7RailHitInfo.frontBias);
     }
     if (typeof RX7Tires !== 'undefined') {
       RX7Tires.onHit(railHit, car.speed, RX7RailHitInfo.side, RX7RailHitInfo.frontBias);

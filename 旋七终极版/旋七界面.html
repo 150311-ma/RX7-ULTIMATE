@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>旋七驾驶界面</title>
+<style>
+
+  :root{
+    --cyan:#6ff0e0; --amber:#ffb35c; --red:#ff5a5a; --panel:rgba(9,16,22,.72);
+    --line:rgba(140,220,215,.22); --txt:#e8f4f3;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#061018;color:var(--txt);
+    font-family:"PingFang UI SC","苹方UI-简","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
+  #view{position:fixed;inset:0}
+  canvas{display:block}
+  #vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 46%,rgba(0,0,0,0) 42%,rgba(0,0,0,.42) 100%);}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  /* ---------- top bar ---------- */
+  #top{position:fixed;top:12px;left:12px;right:12px;display:flex;gap:10px;align-items:flex-start;
+    justify-content:space-between;pointer-events:none;z-index:5}
+  #brand{padding:9px 14px;line-height:1.35}
+  #brand b{font-size:15px;letter-spacing:.06em;color:var(--cyan)}
+  #brand span{display:block;font-size:11px;opacity:.72;letter-spacing:.08em}
+  #sector{padding:9px 14px;text-align:right;min-width:130px}
+  #sector .k{font-size:10px;opacity:.6;letter-spacing:.14em}
+  #sector .v{font-size:15px;font-weight:700;color:var(--amber);margin-top:2px}
+  #sector .d{font-size:11px;opacity:.7;margin-top:2px}
+  /* ---------- gauges ---------- */
+  #dash{position:fixed;left:12px;bottom:12px;display:flex;gap:10px;align-items:flex-end;z-index:5}
+  #dialWrap{padding:8px;position:relative}
+  #dial{display:block;width:154px;height:154px}
+  #gear{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);font-size:30px;
+    font-weight:800;color:#fff;text-shadow:0 0 12px rgba(110,240,224,.6);pointer-events:none}
+  #rpmWrap{width:180px;padding:10px 12px}
+  #rpmWrap .lab{font-size:10px;opacity:.65;letter-spacing:.15em;display:flex;justify-content:space-between}
+  #rpmBar{height:9px;margin-top:7px;border-radius:6px;background:rgba(255,255,255,.09);overflow:hidden}
+  #rpmFill{height:100%;width:12%;background:linear-gradient(90deg,#4fd8c8,#ffd36a 62%,#ff4d4d);
+    border-radius:6px;transition:width .06s linear}
+  #times{margin-top:10px;display:flex;gap:14px;font-size:11px}
+  #times b{display:block;font-size:15px;color:var(--cyan);font-variant-numeric:tabular-nums}
+  #times i{font-style:normal;opacity:.6}
+  /* ---------- minimap ---------- */
+  #mapBox{position:fixed;right:12px;bottom:12px;padding:8px;z-index:5}
+  #mapBox .lab{font-size:10px;opacity:.65;letter-spacing:.12em;margin:0 0 5px 3px}
+  #minimap{display:block;width:168px;height:168px}
+  /* ---------- controls ---------- */
+  #tools{position:fixed;right:12px;top:88px;display:flex;flex-direction:column;gap:6px;z-index:6}
+  .btn{pointer-events:auto;cursor:pointer;border:1px solid var(--line);background:var(--panel);
+    color:var(--txt);font-size:11px;letter-spacing:.05em;padding:7px 11px;border-radius:10px;
+    min-width:104px;text-align:left;transition:.15s;backdrop-filter:blur(8px)}
+  .btn:hover{border-color:var(--cyan);color:var(--cyan)}
+  .btn b{color:var(--amber);display:inline-block;width:24px}
+  /* ---------- hints / toast ---------- */
+  #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:8;
+    padding:8px 16px;border-radius:20px;font-size:12px;opacity:0;transition:opacity .25s;
+    background:rgba(9,16,22,.8);border:1px solid var(--line);pointer-events:none;white-space:nowrap}
+  #toast.on{opacity:1}
+  #offroad{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;
+    font-size:13px;letter-spacing:.2em;color:var(--red);text-shadow:0 0 14px rgba(255,80,80,.6);
+    opacity:0;transition:opacity .2s;pointer-events:none}
+  #offroad.on{opacity:1}
+  /* ---------- help ---------- */
+  #help{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;
+    padding:20px 24px;max-width:min(92vw,460px);display:none;line-height:1.9;font-size:12.5px}
+  #help.on{display:block}
+  #help h3{margin:0 0 8px;font-size:16px;color:var(--cyan);letter-spacing:.08em}
+  #help .row{display:flex;gap:10px;justify-content:space-between;border-bottom:1px dashed rgba(255,255,255,.09)}
+  #help .row span:last-child{opacity:.75}
+  #help .credit{margin-top:12px;font-size:10.5px;opacity:.6;line-height:1.6;word-break:break-all}
+  #help kbd{background:rgba(255,255,255,.12);border-radius:4px;padding:1px 6px;font-family:inherit}
+  /* ---------- loader ---------- */
+  #loader{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 40%,#102733,#040a10 75%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px}
+  #loader h1{margin:0;font-size:26px;letter-spacing:.16em;font-weight:800;
+    background:linear-gradient(90deg,#7ef0df,#ffca7a);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #loader .sub{font-size:12px;opacity:.7;letter-spacing:.18em;margin-top:-8px}
+  #loader .stat{font-size:12px;opacity:.8;min-height:18px}
+  #bar{width:min(78vw,320px);height:4px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden}
+  #barFill{height:100%;width:8%;background:linear-gradient(90deg,#4fd8c8,#ffd36a);transition:width .3s}
+  #start{pointer-events:auto;cursor:pointer;margin-top:8px;padding:12px 34px;border-radius:30px;
+    border:1px solid rgba(130,240,225,.6);background:rgba(80,220,205,.12);color:#bff8ef;
+    font-size:14px;letter-spacing:.22em;display:none}
+  #start:hover{background:rgba(80,220,205,.25)}
+  /* ---------- touch controls ---------- */
+  #touch{position:fixed;inset:0;z-index:4;pointer-events:none;display:none}
+  .tbtn{position:absolute;bottom:22px;pointer-events:auto;width:74px;height:74px;border-radius:50%;
+    border:1px solid rgba(160,240,230,.35);background:rgba(9,22,28,.5);color:#c9f5ee;
+    font-size:13px;letter-spacing:.1em;display:flex;align-items:center;justify-content:center;
+    backdrop-filter:blur(6px);user-select:none;touch-action:none}
+  .tbtn.act{background:rgba(90,230,210,.35);border-color:#9ff7e8}
+  #tb{right:102px} #tg{right:16px}
+  /* 虚拟方向盘：连续模拟量输入，松手自动回正 */
+  .wheel{position:absolute;left:16px;bottom:16px;width:118px;height:118px;border-radius:50%;
+    pointer-events:auto;touch-action:none;user-select:none;border:1px solid rgba(160,240,230,.4);
+    background:radial-gradient(circle at 50% 42%,rgba(22,48,55,.78),rgba(8,20,26,.86));
+    box-shadow:inset 0 0 0 6px rgba(140,230,215,.05),0 6px 20px rgba(0,0,0,.4);
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px)}
+  .wheel::before{content:"";position:absolute;inset:7px;border-radius:50%;pointer-events:none;
+    background:repeating-conic-gradient(from -2deg,rgba(150,235,220,.6) 0 1.3deg,transparent 1.3deg 15deg);
+    -webkit-mask:radial-gradient(circle,transparent 0 85%,#000 87% 100%);
+    mask:radial-gradient(circle,transparent 0 85%,#000 87% 100%)}
+  .wheel::after{content:"";position:absolute;top:3px;left:50%;transform:translateX(-50%);
+    width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;
+    border-top:9px solid rgba(255,205,120,.9);pointer-events:none}
+  .wheel .wFace{position:relative;width:74px;height:74px;border-radius:50%;will-change:transform;
+    border:2px solid rgba(160,240,230,.45);display:flex;align-items:flex-end;justify-content:center;
+    padding-bottom:13px;color:rgba(190,242,232,.75);font-size:9px;letter-spacing:.16em;
+    background:radial-gradient(circle at 50% 35%,rgba(60,110,112,.25),rgba(10,26,32,.4))}
+  .wheel .wMark{position:absolute;top:5px;left:50%;transform:translateX(-50%);
+    width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;
+    border-bottom:11px solid #8ff7e6}
+  .wheel.act{border-color:#9ff7e8;box-shadow:inset 0 0 0 6px rgba(140,230,215,.09),0 0 22px rgba(110,240,220,.28)}
+  
+  
+  
+  /* ================= 12-01 · NEON TELEMETRY SKIN =================
+     只改皮肤不改布局：切角玻璃面板 + 青橙霓虹描边 + 细扫描线。
+     HTML 轻量版与 UE CEF 版都从这份 CSS 生成，风格天然同源。 */
+  :root{--cyan:#64f6e6;--amber:#ffb648;--violet:#9d7bff;
+    --panel:rgba(6,14,23,.80);--line:rgba(120,238,224,.34)}
+  body::after{content:"";position:fixed;inset:0;z-index:3;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(120,238,224,.035) 0 1px,transparent 1px 4px);
+    opacity:.55;mix-blend-mode:screen}
+  .panel{background:linear-gradient(135deg,rgba(18,42,52,.72),rgba(6,14,23,.86));
+    border-color:var(--line);border-radius:11px;
+    box-shadow:0 10px 34px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.035),
+               inset 0 1px 0 rgba(120,238,224,.14),0 0 18px rgba(80,220,205,.08);
+    clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
+  #brand,#sector{box-shadow:inset 0 -2px 0 rgba(100,246,230,.72),0 8px 28px rgba(0,0,0,.4)}
+  #brand b{text-shadow:0 0 10px rgba(100,246,230,.75)}
+  #sector .v{text-shadow:0 0 12px rgba(255,182,72,.7)}
+  #dialWrap,#rpmWrap,#mapBox{box-shadow:inset 0 0 24px rgba(80,220,205,.10),
+    0 0 0 1px rgba(120,238,224,.12),0 10px 30px rgba(0,0,0,.42)}
+  #gear{font-size:32px;text-shadow:0 0 16px rgba(100,246,230,.85),0 0 36px rgba(100,246,230,.35)}
+  #rpmFill{box-shadow:0 0 14px rgba(255,182,72,.65)}
+  #times b{text-shadow:0 0 10px rgba(100,246,230,.55)}
+  #tools{gap:7px}
+  .btn{clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px));
+    background:linear-gradient(100deg,rgba(16,40,50,.92),rgba(7,16,25,.86));
+    border-color:rgba(120,238,224,.32);
+    box-shadow:inset 3px 0 0 rgba(100,246,230,.58),0 0 14px rgba(80,220,205,.07);
+    transition:transform .16s,box-shadow .16s,border-color .16s,color .16s}
+  .btn:hover{transform:translateX(4px);border-color:var(--cyan);color:#d6fffa;
+    box-shadow:inset 4px 0 0 var(--amber),0 0 22px rgba(100,246,230,.28)}
+  .btn b{color:var(--amber);text-shadow:0 0 9px rgba(255,182,72,.65)}
+  #toast{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);
+    border-color:rgba(100,246,230,.55);
+    box-shadow:0 0 22px rgba(100,246,230,.20)}
+  #offroad{letter-spacing:.28em;text-shadow:0 0 16px rgba(255,90,90,.85),0 0 40px rgba(255,90,90,.4)}
+  #loader::before{content:"";position:absolute;inset:-40%;pointer-events:none;opacity:.18;
+    background-image:linear-gradient(rgba(100,246,230,.35) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(100,246,230,.35) 1px,transparent 1px);
+    background-size:52px 52px;animation:rx7Grid 14s linear infinite}
+  @keyframes rx7Grid{to{transform:translate3d(52px,52px,0)}}
+  #loader h1{filter:drop-shadow(0 0 18px rgba(100,246,230,.45))}
+  #start{clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);
+    box-shadow:0 0 26px rgba(100,246,230,.24),inset 0 0 18px rgba(100,246,230,.12);
+    animation:rx7Pulse 2.6s ease-in-out infinite}
+  @keyframes rx7Pulse{50%{box-shadow:0 0 40px rgba(100,246,230,.42),inset 0 0 24px rgba(100,246,230,.20)}}
+
+  /* ===== 12-05 · HOLO ANIMATION LAYER =====
+     叠在 12-01 霓虹皮肤上的动态层。动画只用 transform / opacity，
+     不动画阴影、滤镜或大面积背景，避免把刚压到 39% 的 GPU 又吃回来。 */
+  :root{--hud:#7df9ff}
+  #hudFx{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+  #hudFx::before{content:"";position:absolute;inset:0;
+    background-image:linear-gradient(rgba(125,249,255,.022) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(125,249,255,.022) 1px,transparent 1px);
+    background-size:64px 64px}
+  #hudFx::after{content:"";position:absolute;left:0;right:0;top:0;height:14vh;
+    background:linear-gradient(180deg,transparent,rgba(125,249,255,.06),transparent);
+    animation:rxSweepY 8s linear infinite;will-change:transform}
+  @keyframes rxSweepY{from{transform:translate3d(0,-20vh,0)}to{transform:translate3d(0,120vh,0)}}
+
+  .panel{position:relative}
+  .panel::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;
+    background:linear-gradient(90deg,transparent,var(--hud),transparent);
+    animation:rxBreath 4s ease-in-out infinite;pointer-events:none}
+  @keyframes rxBreath{0%,100%{opacity:.2}50%{opacity:.9}}
+
+  #brand::after{content:"";position:absolute;right:12px;top:14px;width:5px;height:5px;border-radius:50%;
+    background:var(--hud);box-shadow:0 0 8px var(--hud);animation:rxBlink 1.6s steps(2,end) infinite}
+  @keyframes rxBlink{50%{opacity:.15}}
+
+  .btn::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(105deg,transparent 30%,rgba(125,249,255,.28) 50%,transparent 70%);
+    transform:translate3d(-110%,0,0)}
+  .btn:hover::after{animation:rxSwipe .65s ease-out}
+  @keyframes rxSwipe{to{transform:translate3d(210%,0,0)}}
+
+  #gear{animation:rxBreath 2.8s ease-in-out infinite}
+  #rpmFill{position:relative;overflow:hidden}
+  #rpmFill::after{content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(115deg,rgba(255,255,255,.24) 0 5px,transparent 5px 13px);
+    animation:rxStripes 1s linear infinite}
+  @keyframes rxStripes{to{transform:translate3d(18px,0,0)}}
+
+  #loader h1{animation:rxGlitch 5.5s infinite}
+  @keyframes rxGlitch{0%,16%,18%,100%{opacity:1;transform:translateX(0)}17%{opacity:.62;transform:translateX(2px)}}
+  #loader .sub{animation:rxBreath 2.4s ease-in-out infinite}
+
+  #toast.on{animation:rxGlitch .5s ease-out}
+  #offroad.on{animation:rxBlink .7s steps(2,end) infinite}
+
+
+#netPanel,#fxPanel{position:fixed;top:150px;right:18px;width:306px;max-height:70vh;overflow:auto;
+  background:rgba(9,20,27,.92);border:1px solid rgba(140,220,215,.35);border-radius:10px;
+  box-shadow:0 12px 40px rgba(0,0,0,.45);padding:14px 15px;display:none;z-index:60;
+  font-family:"PingFang UI SC","苹方UI-简","PingFang SC","Microsoft YaHei",sans-serif;color:#e8f4f3;font-size:13px}
+#netPanel.on,#fxPanel.on{display:block}
+#netPanel h3,#fxPanel h3{margin:0 0 11px;font-size:14px;color:#6ff0e0;letter-spacing:1px}
+#netPanel label,#fxPanel label{display:block;margin:9px 0 4px;color:#9fc7c4;font-size:12px}
+#netPanel input,#fxPanel input{width:100%;box-sizing:border-box;background:rgba(5,14,19,.85);
+  border:1px solid rgba(140,220,215,.3);border-radius:6px;color:#eafff9;padding:7px 9px;font-size:13px;outline:none}
+#netPanel input:focus,#fxPanel input:focus{border-color:#6ff0e0}
+.rx7row{display:flex;gap:8px;margin-top:12px}
+.rx7btn{flex:1;text-align:center;padding:8px 6px;border-radius:6px;cursor:pointer;user-select:none;
+  background:rgba(110,240,224,.12);border:1px solid rgba(110,240,224,.45);color:#d8fff7}
+.rx7btn:hover{background:rgba(110,240,224,.25)}
+.rx7btn.warn{border-color:rgba(255,110,90,.55);color:#ffc9bf;background:rgba(255,90,90,.10)}
+#netStatus,#netPeers{margin-top:9px;font-size:12px;color:#9fc7c4;line-height:1.6}
+#netChat{margin-top:9px;height:105px;overflow:auto;background:rgba(4,12,16,.7);
+  border:1px solid rgba(140,220,215,.18);border-radius:6px;padding:7px;font-size:12px;line-height:1.6}
+#netChat div{margin-bottom:3px;word-break:break-all}
+#chatRow{display:flex;gap:6px;margin-top:7px}
+#chatRow input{flex:1}
+#chatRow .rx7btn{flex:0 0 56px}
+.fxnote{margin-top:10px;font-size:11px;color:#7fa5a3;line-height:1.6}
+#newBadge{position:fixed;left:18px;top:96px;font-size:11px;color:rgba(160,220,214,.55);
+  letter-spacing:2px;pointer-events:none;z-index:5}
+/* ---- 车辆损毁 HUD（与 UE 版 UI 同一套）---- */
+#dmgWrap{display:flex;align-items:center;gap:7px;margin-top:7px;padding-top:6px;
+  border-top:1px solid rgba(140,220,215,.14)}
+#dmgWrap span{font-size:10px;color:#8fb5b2;letter-spacing:1px;white-space:nowrap}
+#dmgBar{flex:1;height:7px;border-radius:4px;background:rgba(5,14,19,.85);
+  border:1px solid rgba(140,220,215,.22);overflow:hidden}
+#dmgFill{display:block;height:100%;width:0%;border-radius:4px;
+  background:linear-gradient(90deg,#5fe3a1,#ffd06a,#ff5f5f);transition:width .18s}
+#dmgNum{font-size:11px;color:#d8fff7;min-width:36px;text-align:right;font-weight:500}
+#dmgWrap.warn #dmgNum{color:#ff9f8f}
+/* ---- 1.1.1R1 四轮胎压 HUD ---- */
+#tireWrap{display:flex;align-items:center;gap:4px;margin-top:5px;font-size:8px;flex-wrap:wrap}
+#tireWrap span{font-size:9px;color:#8fb5b2;letter-spacing:1px;white-space:nowrap;margin-right:2px}
+#tireWrap .tp{font-style:normal;padding:2px 3px;border-radius:3px;min-width:36px;text-align:center;
+  color:#bff8ef;background:rgba(95,227,161,.12);border:1px solid rgba(95,227,161,.35)}
+#tireWrap .tp.warn{color:#ffd06a;background:rgba(255,208,106,.12);border-color:rgba(255,208,106,.5)}
+#tireWrap .tp.blown{color:#ff8f7f;background:rgba(255,95,95,.18);border-color:rgba(255,95,95,.7);
+  box-shadow:0 0 8px rgba(255,80,70,.45)}
+/* ---- 部件级车损 / 爆胎 / 操控中文反馈 ---- */
+#dmgPartWrap,#tireMsgWrap,#handlingWrap{display:flex;align-items:flex-start;gap:6px;margin-top:3px;
+  font-size:9px;line-height:1.35}
+#dmgPartWrap span,#tireMsgWrap span,#handlingWrap span{color:#7fa5a3;white-space:nowrap;flex:0 0 24px}
+#dmgPartWrap b,#tireMsgWrap b,#handlingWrap b{font-weight:500;color:#d8fff7;flex:1}
+#dmgPartWrap b{color:#ffc9a8}
+#tireMsgWrap b.blown,#handlingWrap b.warn{color:#ff9f8f}
+/* ---- 自学习面板（苹方字体，与游戏 UI 一致）---- */
+#aiPanel{position:fixed;top:150px;right:18px;width:336px;max-height:80vh;overflow:auto;
+  background:rgba(9,20,27,.95);border:1px solid rgba(140,220,215,.35);border-radius:10px;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);padding:14px 15px;display:none;z-index:62;
+  font-family:"PingFang UI SC","苹方UI-简","PingFang SC","Microsoft YaHei",sans-serif;color:#e8f4f3;font-size:12px}
+#aiPanel.on{display:block}
+#aiPanel h3{margin:0 0 6px;font-size:14px;color:#6ff0e0;letter-spacing:1px}
+#aiPanel .sub{color:#7fa5a3;font-size:11px;line-height:1.6;margin-bottom:10px}
+.aiStat{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(140,220,215,.1)}
+.aiStat b{color:#d8fff7;font-weight:500}
+.aiDot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ffb45f;margin-right:6px}
+.aiDot.on{background:#5fe3a1;box-shadow:0 0 8px #5fe3a1}
+#aiChart{width:100%;height:92px;display:block;margin:10px 0 4px;background:rgba(4,12,16,.7);
+  border:1px solid rgba(140,220,215,.18);border-radius:6px}
+#aiParams{margin-top:8px;max-height:210px;overflow:auto;border:1px solid rgba(140,220,215,.14);border-radius:6px}
+#aiParams table{width:100%;border-collapse:collapse;font-size:11px}
+#aiParams th{position:sticky;top:0;background:#0d2730;color:#9fc7c4;padding:5px 6px;text-align:left;font-weight:500}
+#aiParams td{padding:3px 6px;border-top:1px solid rgba(140,220,215,.08);color:#c9e6e3}
+#aiParams td.up{color:#ffcf8a}
+#aiParams td.dn{color:#8fd8ff}
+#aiAction{margin-top:9px;color:#9fc7c4;font-size:11px;line-height:1.6;min-height:32px}
+#aiPanel .rx7btn{font-size:12px}
+.aiBgBox{margin-top:11px;padding:9px 10px;border:1px solid rgba(110,240,224,.32);
+  border-radius:7px;background:rgba(6,24,30,.78)}
+.aiBgBox .bgTitle{color:#6ff0e0;font-size:12px;margin-bottom:5px;letter-spacing:.5px}
+
+/* ===== UE 覆盖层适配 ===== */
+html,body{background:transparent !important;}
+#view,#vignette,#touch{display:none !important;}
+body{pointer-events:none;}
+#loader,#loader *{pointer-events:auto !important;}
+/* 开始页要在 3D 画面之上，但 CSS 原版 z-index:20 已够；只需确保透明背景不挡 UE */
+#loader{background:rgba(4,10,16,.92) !important;}
+.panel,#tools,#dash,#top,#mapBox,.btn,#help,#netPanel,#fxPanel,#aiPanel{pointer-events:auto;}
+/* 12-03：不再覆盖原版尺寸/字号。之前为了「1600x900 字号偏小」把 dial、
+   minimap、按钮等整体放大，再叠 zoom=0.667，反而与 HTML 版越差越远。
+   这里只保留透明背景、指针事件与开始页遮罩，尺寸完全交给 HTML 原版 CSS。 */
+</style>
+</head>
+<body>
+<div id="hudFx"></div>
+
+<div id="top">
+  <div class="panel" id="brand"><b>旋七第三代 · 北环赛道</b><span>三维驾驶模拟器 · 20.8 公里 · 实时光照</span></div>
+  <div class="panel" id="sector"><div class="k">路段</div><div class="v" id="secName">起点 / 终点</div><div class="d" id="secKm">0.0 公里</div></div>
+</div>
+
+<div id="dash">
+  <div class="panel" id="dialWrap"><canvas id="dial" width="308" height="308"></canvas><div id="gear">N</div></div>
+  <div class="panel" id="rpmWrap">
+    <div class="lab"><span>转子引擎 · 转速</span><span id="rpmNum">1000</span></div>
+    <div id="rpmBar"><div id="rpmFill"></div></div>
+    <div id="times">
+      <div><i>圈速</i><b id="lapTime">--:--.---</b></div>
+      <div><i>最佳</i><b id="bestTime">--:--.---</b></div>
+    </div>
+    <div id="dmgWrap"><span>车损</span><div id="dmgBar"><i id="dmgFill"></i></div><b id="dmgNum">0%</b></div>
+    <div id="dmgPartWrap"><span>车况</span><b id="dmgPart">车身完好</b></div>
+    <div id="tireWrap"><span>轮胎</span><i class="tp" id="tFL">左前 100%</i><i class="tp" id="tFR">右前 100%</i><i class="tp" id="tRL">左后 100%</i><i class="tp" id="tRR">右后 100%</i></div>
+    <div id="tireMsgWrap"><span>胎况</span><b id="tireMsg" class="ok">四胎正常 · 抓地良好</b></div>
+    <div id="handlingWrap"><span>操控</span><b id="handling" class="ok">一切正常</b></div>
+  </div>
+</div>
+
+<div class="panel" id="mapBox"><div class="lab">北环 / 赛道图</div><canvas id="minimap" width="336" height="336"></canvas></div>
+
+<div id="tools">
+  <div class="btn" id="bView"><b>C</b>视角 追尾</div>
+  <div class="btn" id="bCar"><b>G</b>车型 旋七</div>
+  <div class="btn" id="bTime"><b>T</b>光照 正午</div>
+  <div class="btn" id="bAuto"><b>P</b>自动巡航 关闭</div>
+  <div class="btn" id="bSound"><b>M</b>引擎声 开启</div>
+  <div class="btn" id="bReset"><b>R</b>回到赛道</div>
+  <div class="btn" id="bRepair"><b>B</b>修复车辆</div>
+  <div class="btn" id="bHelp"><b>H</b>操作说明</div>
+  <div class="btn" id="bNet"><b>N</b>联机</div>
+  <div class="btn" id="bFx"><b>F</b>画质</div>
+  <div class="btn" id="bAI"><b>L</b>自学习</div>
+</div>
+
+<div id="toast"></div>
+<div id="offroad">离开赛道</div>
+<div class="panel" id="help">
+  <h3>驾驶操作</h3>
+  <div class="row"><span><kbd>W</kbd> / <kbd>↑</kbd> 油门</span><span><kbd>S</kbd> / <kbd>↓</kbd> 刹车</span></div>
+  <div class="row"><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> 转向</span><span><kbd>空格</kbd> 手刹漂移</span></div>
+  <div class="row"><span>手机：左下拖动方向盘（松手自动回正）</span><span>右下 油门 / 刹车</span></div>
+  <div class="row"><span><kbd>C</kbd> 切换视角</span><span><kbd>T</kbd> 切换光照时段</span></div>
+  <div class="row"><span><kbd>P</kbd> 自动巡航演示</span><span><kbd>R</kbd> 回到赛道（同时修复）</span></div>
+  <div class="row"><span><kbd>B</kbd> / 工具栏「修复车辆」</span><span>撞击会扣耐久并损伤当侧轮胎，严重可爆胎</span></div>
+  <div class="row"><span><kbd>G</kbd> 切换车型 FD / FC</span><span><kbd>M</kbd> 引擎声 · <kbd>H</kbd> 说明</span></div>
+  <div class="row"><span><kbd>N</kbd> 多人联机</span><span><kbd>F</kbd> 画质 / 地形</span></div>
+  <div class="row"><span><kbd>Y</kbd> 雨效</span><span><kbd>B</kbd> 泛光</span></div>
+  <div class="row"><span><kbd>P</kbd> 自动巡航</span><span><kbd>L</kbd> 自学习面板</span></div>
+  <div class="credit">
+    <b style="color:#bff8ef">RX-7 FD3S（默认，第三代）</b>：网上检索到的 FD3S 外观模型，
+    来自 GitHub 开源项目 <a href="https://github.com/Lucasz-net/Mazda-RX-7-Website" target="_blank" style="color:#8fe6d8">Lucasz-net/Mazda-RX-7-Website</a>
+    （同源高精度版见 <a href="https://github.com/kelseychen0121-creator/rx7-3d" target="_blank" style="color:#8fe6d8">kelseychen0121-creator/rx7-3d</a>）。
+    两者仓库均未附 LICENSE 文件，素材疑为游戏提取资产，<b>此处仅作个人学习演示，商用请自行向版权方确认授权</b>。<br>
+    <b style="color:#bff8ef">RX-7 FC（可切换，第二代）</b>：&quot;Mazda RX-7 FC&quot; by Lexyc16，
+    依据 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" style="color:#8fe6d8">CC BY 4.0</a> 使用。
+    <a href="https://sketchfab.com/3d-models/mazda-rx-7-fc-8ac0df459f514950ab83ac37109a06ab" target="_blank" style="color:#8fe6d8">原模型</a> ·
+    <a href="https://sketchfab.com/Lexyc16" target="_blank" style="color:#8fe6d8">作者主页</a><br>
+    赛道：Nürburgring Nordschleife 真实中心线 / 赛车线（OpenStreetMap 衍生数据，GitHub: Eeman1113/race_in_progress），
+    按官方 20.832 km 标定后程序化重建路面、路肩、护栏、森林与地形。<br>
+    渲染：Three.js · PBR + 大气散射天空 + 实时阴影 + ACES 色调映射。全部资源内嵌，可离线运行。
+  </div>
+</div>
+
+<div id="touch">
+  <div id="wheel" class="wheel" aria-label="虚拟方向盘">
+    <div class="wFace" id="wheelFace"><div class="wMark"></div><span>方向</span></div>
+  </div>
+  <div class="tbtn" id="tb">刹车</div><div class="tbtn" id="tg">油门</div>
+</div>
+
+
+<div id="newBadge">旋七终极版 1.1.1修订1 · 物理增强 · 爆胎增强 · 联机 · 本机自学习</div>
+<div class="panel" id="netPanel">
+  <h3>多人联机</h3>
+  <label>信令 / 中继服务器（WebSocket）</label>
+  <input id="netUrl" spellcheck="false" placeholder="ws://localhost:8080 或 wss://你的服务器/rx7ws">
+  <label>房间号</label>
+  <input id="netRoom" value="nordschleife">
+  <label>昵称</label>
+  <input id="netName" placeholder="车友昵称">
+  <div class="rx7row">
+    <div class="rx7btn" id="netJoin">加入房间</div>
+    <div class="rx7btn warn" id="netLeave">离开</div>
+  </div>
+  <div id="netStatus">未连接</div>
+  <div id="netPeers">离线</div>
+  <div id="netChat"></div>
+  <div id="chatRow">
+    <input id="chatMsg" placeholder="说点什么…">
+    <div class="rx7btn" id="chatSend">发送</div>
+  </div>
+  <div class="fxnote">P2P 直连优先；RTT 超阈值或穿透失败自动走服务器中继。按 N 收起。</div>
+</div>
+<div class="panel" id="fxPanel">
+  <h3>画面 / 地形</h3>
+  <label>地形种子（换一个 = 换一片山地）</label>
+  <input id="fxSeedVal" type="number">
+  <div class="rx7row">
+    <div class="rx7btn" id="fxSeedBtn">应用并重载</div>
+  </div>
+  <div class="rx7row">
+    <div class="rx7btn" id="fxRainBtn">雨效 Y</div>
+    <div class="rx7btn" id="fxBloomBtn">泛光 B</div>
+  </div>
+  <div class="fxnote">阴影 2048 · 动态车灯 · 轮胎痕迹 · ACES 色调映射。按 F 收起。</div>
+</div>
+<div class="panel" id="aiPanel">
+  <h3>自学习巡航 / 狂飙算法</h3>
+  <div class="sub">学习就装在这个程序里，打开即自动开始，不用联网、不用另开任何服务：后台自己重跑全赛道工况做验证并进化参数，同时按你的真实驾驶数据实时微调。进度自动保存，下次打开接着学。</div>
+  <div class="aiStat"><span>在线自适应</span><b><span class="aiDot" id="aiDot"></span><span id="aiRun">—</span></b></div>
+  <div class="aiStat"><span>已学习代数 / 优化次数</span><b><span id="aiGen">0</span> / <span id="aiImp">0</span></b></div>
+  <div class="aiStat"><span>本窗口得分 / 历史最优</span><b><span id="aiScore">—</span> / <span id="aiBest">—</span></b></div>
+  <div class="aiStat"><span>累计巡航时长</span><b><span id="aiTime">0</span> s</b></div>
+  <canvas id="aiChart" width="306" height="92"></canvas>
+  <div class="aiBgBox">
+    <div class="bgTitle"><span class="aiDot on" id="aiBgDot"></span>后台自学习 · 狂飙激进进化</div>
+    <div class="aiStat"><span>进化算法</span><b id="aiBgAlgo">狂飙 · 激进进化策略</b></div>
+    <div class="aiStat"><span>种群规模</span><b id="aiBgPop">8 候选 / 3 父代</b></div>
+    <div class="aiStat"><span>运行方式</span><b id="aiBgMode">—</b></div>
+    <div class="aiStat"><span>后台代数 / 验证次数</span><b><span id="aiBgGen">0</span> / <span id="aiBgEval">0</span></b></div>
+    <div class="aiStat"><span>验证得分 / 已应用</span><b><span id="aiBgBest">—</span> / <span id="aiBgApplied">0</span></b></div>
+    <div id="aiBgAction" class="fxnote">启动中…</div>
+  </div>
+  <div class="rx7row">
+    <div class="rx7btn" id="aiToggle">暂停学习</div>
+    <div class="rx7btn" id="aiBest2">载入最优</div>
+  </div>
+  <div class="rx7row">
+    <div class="rx7btn" id="aiApply">应用出厂</div>
+    <div class="rx7btn warn" id="aiReset">重置模型</div>
+  </div>
+  <div id="aiParams"></div>
+  <div id="aiAction">等待数据…</div>
+  <div class="fxnote">按 L 收起本面板。开发者批量训练台只是可选工具，正常使用完全不需要。</div>
+</div>
+<div id="loader">
+  <h1>旋七终极版</h1><div class="sub">纽博格林北环 · 三维驾驶模拟器</div>
+  <div id="bar"><div id="barFill"></div></div>
+  <div class="stat" id="loadStat">正在准备三维场景…</div>
+  <button id="start">开 始 驾 驶</button>
+</div>
+<script>
+var TRACK = [[3147.9,-2736.8,35.1],[3161.4,-2741.9,40.5],[3174.8,-2748.1,37.1],[3187.6,-2755.6,43.0],[3200.1,-2764.1,46.7],[3212.2,-2773.2,43.7],[3223.9,-2782.2,40.5],[3235.9,-2791.0,37.1],[3248.3,-2799.5,33.2],[3261.4,-2806.4,34.8],[3275.1,-2812.0,41.0],[3288.6,-2818.1,40.9],[3301.7,-2825.0,37.5],[3314.2,-2833.5,37.2],[3326.1,-2843.5,43.3],[3337.6,-2854.0,42.3],[3348.4,-2865.4,41.4],[3357.9,-2877.5,44.6],[3366.6,-2889.8,41.5],[3374.3,-2902.7,42.7],[3381.3,-2915.8,48.0],[3388.7,-2928.7,52.7],[3395.6,-2941.8,57.0],[3402.2,-2955.1,55.4],[3408.8,-2968.4,53.0],[3415.4,-2981.6,50.4],[3421.8,-2995,47.7],[3428.5,-3008.2,44.8],[3436.1,-3021.1,41.7],[3444.7,-3033.5,38.3],[3454.6,-3045,39.8],[3465.6,-3055.8,45.5],[3477.0,-3067.0,50.7],[3488.3,-3078.3,51.6],[3499.6,-3089.6,48.7],[3510.9,-3100.9,45.6],[3522.2,-3112.2,42.4],[3533.3,-3123.6,38.9],[3544.2,-3134.6,35.1],[3555.5,-3144,36.2],[3567.7,-3151.8,32.9],[3580.9,-3158.0,33.6],[3595.1,-3162.4,40.0],[3609.7,-3165.7,45.6],[3624.5,-3168.6,44.4],[3639.2,-3171.8,41.2],[3653.8,-3175.2,37.8],[3668.1,-3179.3,34.1],[3682,-3184.4,29.9],[3695.1,-3191.4,27.1],[3707.0,-3201.3,34.9],[3718.2,-3212.5,39.1],[3728.7,-3224.1,35.3],[3738.9,-3235.9,31.1],[3747.8,-3248.2,26.3],[3753.8,-3261.7,22.9],[3756.1,-3276.8,30.6],[3756.3,-3292.6,37.9],[3755.7,-3308.3,44.1],[3754.7,-3323.9,49.4],[3754.4,-3339.8,54.3],[3754.4,-3355.8,54.7],[3754.7,-3371.7,52.1],[3755.8,-3387.3,53.9],[3757.0,-3402.7,51.2],[3758.1,-3418.3,48.4],[3758.2,-3434.1,49.5],[3757.2,-3449.7,46.5],[3755.8,-3465.1,43.4],[3754.4,-3480.5,40.1],[3753.1,-3496.0,36.4],[3752.6,-3511.7,32.3],[3753.8,-3527.1,27.7],[3757.6,-3541.5,34.5],[3762.4,-3555.5,40.8],[3767.5,-3569.4,46.2],[3773.1,-3583.1,50.6],[3779,-3596.7,47.9],[3785.3,-3610.1,45.1],[3792.4,-3623.1,42],[3800.8,-3635.6,43.2],[3809.9,-3647.8,45.0],[3818.8,-3659.6,41.9],[3828.3,-3670.6,46.1],[3837.9,-3681.8,43.1],[3847.3,-3693.3,39.9],[3856.9,-3704.9,36.3],[3866.1,-3717.1,32.3],[3873.7,-3729.9,31.9],[3879.3,-3743.6,34.9],[3884.1,-3757.6,30.8],[3888.7,-3771.7,26.1],[3895.3,-3784.8,21.2],[3905.8,-3795.3,25.8],[3918.5,-3802.9,24.1],[3932.8,-3807.2,26.4],[3948.2,-3808.2,34.4],[3963.9,-3807.6,41.0],[3979.3,-3806.2,46.7],[3994.5,-3804.3,51.7],[4009.7,-3802.3,56.0],[4024.9,-3800.2,53.5],[4040.1,-3798.4,50.8],[4055.2,-3796.3,48.0],[4070.3,-3794.0,45.1],[4085.7,-3792.7,41.9],[4101.5,-3792.1,38.3],[4117.1,-3791.2,34.5],[4132.5,-3791.3,30.2],[4147.4,-3793.8,25.3],[4161.0,-3799.4,24.7],[4172.7,-3808.2,25.5],[4182.0,-3819.2,27.3],[4188.9,-3832.1,22.0],[4192.0,-3846.9,27.4],[4192.1,-3862.6,35.3],[4191.2,-3878.2,41.9],[4190.2,-3893.8,47.3],[4189.1,-3909.3,44.2],[4187.8,-3924.8,40.9],[4186.6,-3940.3,37.3],[4185.7,-3955.9,33.4],[4184.8,-3971.4,28.9],[4184.7,-3986.7,23.6],[4181.9,-4000.8,21.5],[4175.2,-4013.5,27.3],[4167.3,-4025.2,22.2],[4157.0,-4034.4,20.5],[4143.7,-4040.1,29.5],[4129.3,-4044.0,36.7],[4114.7,-4047.4,37.8],[4100,-4050.4,34.0],[4085.3,-4053.5,29.8],[4071.4,-4058.6,30.6],[4058.6,-4065.8,28.8],[4047.4,-4074.7,30.5],[4037.1,-4084.5,29.1],[4026.2,-4093.7,24.4],[4017.1,-4105.0,29.6],[4010.0,-4117.9,26.2],[4005.7,-4132.1,24.1],[4005.3,-4147.3,26.4],[4008.2,-4162.1,32.9],[4012.6,-4176.2,39.5],[4017.6,-4190.1,39.4],[4022.7,-4204.0,35.9],[4028.4,-4217.6,32.0],[4035.7,-4230.2,38.6],[4042.7,-4242.8,40.4],[4048.7,-4256.1,38.1],[4053.9,-4269.9,34.5],[4059.8,-4283.5,30.4],[4065.7,-4297.1,25.6],[4068.8,-4311.8,31.4],[4070.0,-4327.2,36.2],[4069.5,-4342.8,32.0],[4066.9,-4357.7,27.5],[4061.8,-4371.6,33.5],[4055.4,-4384.9,29.3],[4047.0,-4396.9,31.0],[4037.4,-4408.0,37.9],[4028.3,-4419.0,43.5],[4019.1,-4430.1,46.5],[4009.8,-4441.0,43.6],[4000.4,-4452.0,40.5],[3991.4,-4463.2,37.2],[3982.5,-4473.8,33.7],[3972.3,-4483.5,30.6],[3961.6,-4492.6,26.1],[3949.4,-4499.9,23.6],[3935.4,-4504.2,31.9],[3920.7,-4507.3,38.0],[3905.4,-4509.1,37.5],[3890.3,-4511.2,33.7],[3876.0,-4514.9,30.4],[3862.8,-4520.4,31.1],[3849.8,-4526.2,26.6],[3837.9,-4534.3,28.4],[3827.4,-4544.7,35.8],[3818.0,-4555.5,35.1],[3809.7,-4567.3,34.0],[3802.7,-4580.2,32.7],[3795.1,-4592.7,30.2],[3785.6,-4603.8,37.1],[3775.4,-4614.5,35.7],[3764.9,-4624.3,31.9],[3753.3,-4632.9,27.5],[3740.4,-4639.5,24.7],[3726.1,-4643.3,32.9],[3711.7,-4647.3,39.5],[3697.7,-4652.1,45.1],[3683.6,-4656.6,50.1],[3669.6,-4661.4,50.1],[3655.6,-4666.2,47.4],[3641.2,-4670.1,46.5],[3626.5,-4673.2,43.5],[3612,-4676.9,40.3],[3597.8,-4681.2,36.8],[3583.8,-4686.2,33.0],[3570.9,-4693.0,35.2],[3558.7,-4700.8,37.5],[3546.2,-4707.6,38.6],[3533.5,-4713.9,35.2],[3519.8,-4719.1,31.2],[3505.4,-4723.1,26.5],[3490.1,-4724.0,33.4],[3474.7,-4722.8,29.5],[3460.2,-4719.2,26.4],[3446.9,-4713.1,30.6],[3433.8,-4708.2,32.1],[3420.0,-4704.0,31.7],[3406.6,-4698.1,38.4],[3393.3,-4691.4,44.1],[3380.1,-4684.6,49.2],[3367.0,-4677.6,53.8],[3353.9,-4670.7,58.0],[3340.7,-4664.1,62],[3327.4,-4657.4,65.7],[3314.3,-4650.4,69.2],[3301.2,-4643.4,71.8],[3288.0,-4636.7,72.2],[3274.8,-4629.9,70.3],[3261.8,-4622.8,72.0],[3248.6,-4615.8,70.1],[3235.6,-4608.7,68.2],[3222.4,-4601.9,66.2],[3209.3,-4594.9,64.1],[3196.2,-4587.9,62.0],[3183.1,-4580.8,59.8],[3170.0,-4573.8,57.5],[3156.8,-4567.0,55.2],[3143.7,-4560.0,52.7],[3130.6,-4553.1,50.1],[3117.5,-4546.2,47.4],[3104.4,-4539.1,44.4],[3091.2,-4532.3,41.3],[3078.1,-4525.6,38.0],[3065.5,-4518.1,34.3],[3053.1,-4510.9,30.3],[3040.0,-4504.7,25.7],[3028.5,-4496.3,24.4],[3016.7,-4488.5,19.7],[3002.4,-4484.8,29.1],[2987.5,-4482.1,36.4],[2973.1,-4478.4,42.5],[2958.7,-4474.4,41.4],[2944.2,-4470.8,38.1],[2929.2,-4468.5,41.1],[2913.9,-4466.8,46.7],[2898.7,-4464.9,51.7],[2883.5,-4462.9,56.2],[2868.3,-4461.0,60.4],[2853.1,-4459.1,58.4],[2837.9,-4457.0,56.0],[2822.8,-4454.9,53.5],[2807.6,-4452.9,50.8],[2792.5,-4450.9,48.0],[2777.4,-4448.7,45.1],[2762.4,-4446.2,41.9],[2747.7,-4443.1,38.6],[2733.5,-4438.7,35.9],[2719.8,-4433.1,32.0],[2707.0,-4425.5,32.4],[2694.9,-4416.0,39.2],[2683.3,-4405.5,45.1],[2671.4,-4395.4,47.1],[2659.6,-4385.4,44.1],[2647.7,-4375.5,40.8],[2635.3,-4366.7,46.4],[2623.2,-4357.5,51.4],[2611.0,-4348.2,55.9],[2598.6,-4339.5,53.4],[2586.3,-4330.6,50.8],[2574.0,-4321.6,48.0],[2561.5,-4313.3,52.8],[2548.8,-4305.1,57.2],[2536.0,-4297.5,58.2],[2523.0,-4290.3,56.4],[2509.9,-4283.3,54.0],[2496.8,-4276.2,51.5],[2483.6,-4269.4,48.8],[2470.5,-4262.6,46.0],[2457.2,-4256.0,43.0],[2443.6,-4250.1,39.8],[2429.8,-4245.0,36.3],[2415.3,-4241.3,38.9],[2400.3,-4238.9,42.1],[2385.0,-4237.2,38.7],[2369.3,-4236.5,34.8],[2353.4,-4236.6,30.4],[2338.1,-4238.4,25.5],[2324.1,-4243.1,33.6],[2310.4,-4248.7,40.0],[2296.9,-4254.7,45.6],[2283.6,-4261.3,50.5],[2270.4,-4267.9,51.0],[2257.1,-4274.6,48.3],[2243.8,-4281.0,45.5],[2230.5,-4287.6,42.5],[2217.6,-4295.0,46.4],[2204.7,-4302.4,43.4],[2192.2,-4310.1,44.6],[2180.2,-4318.4,49.5],[2168.2,-4327.4,54.1],[2156.4,-4336.9,51.7],[2145.2,-4347.0,54.4],[2134.1,-4357.1,51.9],[2122.9,-4367.3,49.2],[2111.5,-4377.0,46.4],[2100.1,-4385.9,43.5],[2088.2,-4394.0,45.2],[2075.5,-4401.3,50.1],[2062.4,-4408.4,50.0],[2049.0,-4414.7,53.5],[2035.5,-4420.6,51.0],[2021.6,-4425.7,54.0],[2007.5,-4430.2,56.6],[1993.2,-4434.4,54.1],[1978.9,-4438.6,51.6],[1965.0,-4443.5,54.5],[1950.9,-4448.1,52.0],[1936.6,-4452.4,49.3],[1922.4,-4456.7,46.5],[1908.3,-4461.2,43.6],[1894.1,-4465.5,40.4],[1879.4,-4468.8,45.9],[1864.6,-4471.6,50.9],[1849.5,-4473.8,55.5],[1834.4,-4475.9,59.7],[1819.3,-4478.1,63.7],[1804.3,-4480.4,67.4],[1789.2,-4482.8,70.5],[1774.1,-4484.9,68.5],[1758.9,-4486.9,66.5],[1743.8,-4488.9,64.4],[1728.6,-4491,62.2],[1713.6,-4493.3,60.0],[1698.6,-4495.7,57.6],[1683.5,-4497.9,55.2],[1668.3,-4499.9,52.6],[1653.1,-4501.9,50.0],[1637.8,-4503.6,47.1],[1622.2,-4504.4,52.0],[1606.7,-4504.6,56.7],[1591.5,-4504.6,58.2],[1575.8,-4504.4,55.8],[1559.8,-4504.4,53.1],[1543.8,-4504.4,50.3],[1527.8,-4504.4,47.4],[1511.8,-4504.4,44.2],[1495.8,-4504.4,40.9],[1479.9,-4504.5,37.2],[1464.3,-4505.6,33.2],[1449.6,-4508.6,38.1],[1435.3,-4512.7,40.8],[1421.3,-4517.5,37.4],[1407.7,-4523.4,43.2],[1394.0,-4529.1,48.4],[1380.6,-4535.2,52.0],[1367.2,-4541.5,55.0],[1353.7,-4547.6,52.6],[1340.2,-4553.6,50.0],[1326.6,-4559.3,47.2],[1312.8,-4564.7,44.3],[1299.3,-4570.7,45.5],[1285.8,-4576.9,47.1],[1272.2,-4582.6,44.1],[1258.8,-4588.9,41.0],[1245.9,-4596.0,37.7],[1233.9,-4604,39.0],[1222.2,-4613.0,38.4],[1210.9,-4622.7,34.8],[1198.9,-4631.7,30.6],[1186.3,-4639.5,25.9],[1175.3,-4648.7,26.2],[1166.2,-4659.7,33.8],[1156.6,-4670.0,34.6],[1146.7,-4679.8,30.7],[1138.0,-4690.9,35.0],[1129.6,-4702.9,33.0],[1120.6,-4713.4,28.9],[1112.2,-4724.8,27.2],[1105.8,-4738.0,34.7],[1099.6,-4751.5,41.0],[1093.9,-4765.1,39.1],[1089.4,-4779.2,40.4],[1086.1,-4793.8,45.9],[1082.4,-4808.3,46.0],[1078.7,-4822.8,43],[1076.0,-4837.6,46.7],[1074.0,-4852.8,51.5],[1072.6,-4868.3,52.5],[1071.8,-4883.9,56.4],[1070.9,-4899.5,53.9],[1070.6,-4915.1,51.5],[1070.5,-4930.2,48.8],[1070.4,-4945.7,45.9],[1069.9,-4961.5,42.7],[1069,-4977.0,39.2],[1069.2,-4992.6,40.6],[1070.7,-5007.9,46.3],[1072.2,-5023.3,51.4],[1073.9,-5038.6,56.0],[1075.8,-5053.8,56.6],[1077.4,-5069.1,54.1],[1079.0,-5084.5,51.5],[1080.4,-5099.9,48.7],[1081.7,-5115.4,45.8],[1082.3,-5131.1,42.6],[1082.3,-5147,39.1],[1081.1,-5162.5,38.3],[1078.5,-5177.4,34.5],[1074.7,-5191.9,31.1],[1068.7,-5205.4,27.4],[1060.1,-5217.6,24.9],[1048.5,-5227.4,23.7],[1035.1,-5233.5,22.9],[1020.3,-5235.7,27.1],[1005.0,-5234.6,29.6],[990.5,-5231.0,25.9],[977.2,-5224.4,33.2],[964.6,-5216.4,39.7],[952.1,-5208.0,45.4],[939.7,-5199.2,50.4],[927.4,-5190.2,55.0],[915.1,-5181.4,57.1],[902.7,-5172.7,54.6],[890.2,-5164.2,52.1],[877.7,-5155.7,49.4],[865.3,-5147.1,46.5],[852.9,-5138.5,43.5],[840.3,-5130.2,40.3],[827.8,-5121.8,36.8],[815.0,-5113.9,32.9],[801.7,-5107.5,28.6],[787.4,-5103.5,35.2],[772.7,-5100.3,41.5],[757.9,-5097.4,45.5],[742.8,-5095.2,50.6],[727.8,-5092.9,55.2],[712.7,-5090.6,59.0],[697.8,-5087.9,56.6],[683.2,-5084.6,56.9],[668.5,-5081.5,54.5],[653.7,-5078.4,51.9],[638.7,-5076.0,52.6],[623.8,-5073.5,53.6],[608.9,-5070.7,55.2],[594.0,-5068.2,52.6],[579.3,-5065.0,56.2],[564.7,-5061.5,53.8],[550.2,-5058.0,51.2],[535.7,-5054.3,48.5],[521.2,-5050.6,45.7],[506.7,-5047.2,42.6],[492.5,-5042.8,47.9],[478.4,-5038.2,52.6],[464.1,-5034.0,53.4],[450.1,-5029.2,52.6],[436.1,-5024.5,53.5],[421.9,-5020.1,52.0],[407.9,-5015.3,49.4],[393.6,-5011.1,46.6],[379.6,-5006.4,43.6],[365.9,-5000.8,40.4],[352.3,-4994.9,37.0],[338.9,-4988.8,33.2],[325.5,-4982.4,28.9],[313.1,-4974.4,23.9],[303.2,-4963.6,20.7],[297.6,-4950.1,25.2],[295.3,-4935.1,33.3],[294.9,-4919.6,33.6],[296.2,-4904.2,29.2],[297.6,-4889.4,24.1],[295.9,-4875.5,26.1],[291.7,-4861.5,33.7],[287.2,-4847.4,32.9],[282.0,-4833.5,28.6],[274.9,-4820.5,28.9],[265.5,-4808.4,32.0],[256.5,-4796.2,27.4],[246.8,-4785.2,22.1],[234.3,-4777.5,22.2],[220.1,-4773.9,22],[205.4,-4774.8,28.4],[190.8,-4778.0,35.8],[176.2,-4781.5,42.0],[161.8,-4785.3,47.3],[147.4,-4789.2,47.8],[132.9,-4792.8,44.9],[118.5,-4796.6,41.8],[104.1,-4800.5,38.5],[89.5,-4804.0,34.8],[74.4,-4806.0,36.3],[58.5,-4806.4,42.6],[42.5,-4806.4,48.2],[26.5,-4806.4,53.3],[10.5,-4806.4,57.9],[-5.5,-4806.4,59.4],[-21.4,-4806.2,56.9],[-37.0,-4805.3,56.9],[-52.7,-4804.6,54.3],[-68.7,-4804.4,51.6],[-84.6,-4804.3,48.7],[-100.3,-4803.7,45.7],[-115.8,-4802.4,42.6],[-131.1,-4800.8,39.2],[-146.1,-4798.3,35.5],[-160.7,-4794.9,31.5],[-174.5,-4789.7,26.9],[-186.9,-4782.4,21.6],[-196.5,-4772.1,26.4],[-204.3,-4759.7,26.4],[-213.2,-4747.9,20.8],[-224.6,-4739.9,16.0],[-238.4,-4738.9,16.9],[-251.3,-4744.8,19.1],[-261.0,-4755.6,22.9],[-267.3,-4768.9,31.4],[-272.5,-4782.8,29.5],[-278.9,-4796.1,24.6],[-288.4,-4807.5,28.0],[-300.1,-4817.2,35.6],[-312.2,-4826.6,41.9],[-324.4,-4835.8,47.4],[-336.7,-4844.6,47.7],[-348.9,-4853.9,44.8],[-360.9,-4863.6,41.5],[-373.0,-4872.8,42.8],[-385.5,-4881.3,48.1],[-397.9,-4890.1,45.4],[-410.4,-4898.4,42.4],[-423.1,-4906.4,39.0],[-435.7,-4914.6,35.4],[-448.4,-4922.5,31.4],[-461.9,-4928.6,32.2],[-476.2,-4932.8,38.9],[-490.7,-4936.4,35.7],[-505.5,-4939.3,31.7],[-521.0,-4940.0,32.5],[-536.2,-4938.4,31.7],[-550.6,-4934.6,38.6],[-564.6,-4929.6,36.2],[-577.9,-4923.1,32.3],[-590.3,-4914.5,32.3],[-601.7,-4903.9,37.0],[-611.6,-4892.0,42.0],[-620.9,-4879.9,47.5],[-630.1,-4867.7,47.7],[-639.0,-4855.4,44.8],[-647.5,-4842.9,41.6],[-655.6,-4830.2,38.3],[-663.4,-4817.5,34.6],[-669.6,-4804.1,35.4],[-674.3,-4790.0,31.4],[-677.0,-4775.1,32.6],[-677.9,-4759.5,27.9],[-679.8,-4744.4,22.5],[-685.7,-4731.2,21.8],[-695.4,-4719.9,30.7],[-706.2,-4709.1,37.8],[-717.5,-4699.1,43.8],[-728.9,-4689.7,45.2],[-740.5,-4680.8,42.2],[-752.0,-4671.9,39.0],[-763.8,-4663.2,35.4],[-776.5,-4655.5,41.5],[-789.4,-4648.1,45.4],[-802.6,-4641.3,44.9],[-816.1,-4635.3,44.0],[-829.3,-4628.7,40.8],[-842.7,-4622.4,37.4],[-856.3,-4616.5,33.6],[-869.7,-4610.3,29.4],[-882.5,-4603.1,24.5],[-893.1,-4593.3,23.8],[-900.8,-4581.0,22.4],[-904.6,-4566.7,22.8],[-904.0,-4551.6,21.4],[-898.6,-4537.9,22.0],[-889.0,-4525.9,31.0],[-878.2,-4514.8,38.2],[-867.5,-4504.9,39.8],[-856.4,-4496.3,45.2],[-844.6,-4488.0,43.6],[-832.6,-4479.9,42.5],[-819.9,-4472.4,39.2],[-807.3,-4464.2,35.6],[-794.9,-4455.5,31.6],[-782.4,-4447.2,26.9],[-768.6,-4441.6,25.5],[-753.7,-4439.2,33.6],[-738.0,-4438.5,39],[-722.0,-4438.3,35.1],[-706.3,-4437.6,30.8],[-691.5,-4434.9,26.2],[-677.9,-4429.0,23.0],[-666.5,-4419.6,23.4],[-658.1,-4407.3,25.4],[-652.7,-4393.6,32.1],[-649.1,-4379.1,38.8],[-645.6,-4364.5,44.6],[-642.3,-4349.9,49.7],[-639.3,-4335.1,52.5],[-635.8,-4320.6,49.8],[-632.7,-4305.9,47.0],[-629.8,-4291.1,44.1],[-627.2,-4276.1,40.9],[-625.5,-4261.1,37.4],[-625.3,-4246.1,38.5],[-626.6,-4230.9,34.7],[-629.8,-4216.2,38.1],[-634.4,-4202.1,35.3],[-640.6,-4188.6,31.7],[-648.7,-4176.0,38.2],[-657.7,-4163.8,44.1],[-666.5,-4151.4,49.4],[-675.3,-4139.1,50.0],[-684.6,-4126.9,47.1],[-694.0,-4114.8,44.1],[-703.4,-4102.7,40.9],[-713.6,-4091.1,38.0],[-725.0,-4080.4,44.1],[-736.5,-4069.7,49.5],[-748.1,-4059.1,54.3],[-759.7,-4048.5,58.8],[-771.4,-4038.0,62.9],[-783.1,-4027.6,66.8],[-794.8,-4017.2,68.8],[-806.5,-4006.8,66.7],[-818.2,-3996.5,64.6],[-829.8,-3985.9,62.3],[-841.2,-3974.8,66.3],[-852.5,-3963.5,65.9],[-863.6,-3952.1,63.7],[-874.2,-3940.5,62.4],[-884.9,-3928.9,60.1],[-895.5,-3917.3,57.7],[-906.3,-3905.8,55.2],[-917.6,-3894.5,52.5],[-929.1,-3883.6,49.7],[-941.0,-3873.6,52.3],[-953.1,-3864.2,56.8],[-965.3,-3855.0,59.2],[-977.7,-3846.3,57.6],[-990.1,-3837.8,55.2],[-1002.6,-3829.3,52.7],[-1015.0,-3820.5,50.0],[-1027.2,-3811.4,47.2],[-1039.5,-3802.5,44.2],[-1051.7,-3793.2,41.0],[-1063.4,-3782.8,37.4],[-1074.9,-3772.3,33.4],[-1085.8,-3761.1,28.9],[-1094.7,-3748.9,23.7],[-1100.0,-3735.2,20.2],[-1100.0,-3720.3,20.2],[-1094.7,-3706.6,23.6],[-1085.7,-3694.3,25.8],[-1077.5,-3681.8,19.9],[-1074.3,-3668.0,20.2],[-1076.1,-3653.8,27.2],[-1081.0,-3640.0,27.7],[-1088.6,-3627.3,25.7],[-1099.2,-3616.4,27.3],[-1111.5,-3607.9,35.0],[-1124.3,-3600.0,34.8],[-1136.8,-3591.6,30.7],[-1148.4,-3581.5,25.8],[-1157.5,-3570.0,20.4],[-1162.5,-3556.3,28.5],[-1165.7,-3541.7,35.9],[-1167.3,-3526.3,38.6],[-1167.6,-3510.5,44.7],[-1167.5,-3494.5,45.7],[-1167.0,-3478.7,42.5],[-1166.1,-3463.1,39.1],[-1166.2,-3447.5,35.3],[-1168.2,-3432.4,32.8],[-1172.2,-3418.0,37.9],[-1177.4,-3404.2,41.7],[-1183.1,-3390.5,38.4],[-1189.8,-3377.3,34.7],[-1197.5,-3364.5,30.6],[-1203.4,-3350.9,32.2],[-1208.0,-3336.9,38.9],[-1213.4,-3323.1,44.6],[-1219.2,-3309.5,49.6],[-1225.4,-3296.1,51.4],[-1232.1,-3282.9,48.8],[-1239.7,-3270.0,48.2],[-1247.8,-3257.4,45.3],[-1256.9,-3245.1,46.4],[-1267.1,-3233.3,51.5],[-1278.1,-3221.9,56.1],[-1289.4,-3210.6,54.5],[-1300.7,-3199.3,51.8],[-1312.1,-3188.0,49.0],[-1323.7,-3177.4,46.0],[-1335.7,-3167.7,51.1],[-1347.8,-3158.5,55.7],[-1360.1,-3149.6,59.7],[-1372.3,-3140.2,60.6],[-1384.2,-3130.4,59.3],[-1395.9,-3120.0,60.2],[-1407.4,-3109.2,64.3],[-1419.0,-3098.6,65.0],[-1430.5,-3087.5,67.1],[-1441.8,-3076.2,64.9],[-1453.1,-3064.9,62.6],[-1464.4,-3053.6,60.3],[-1475.7,-3042.3,57.9],[-1487.0,-3031.0,55.3],[-1498.4,-3019.9,52.6],[-1510.1,-3009.5,51.1],[-1522.2,-3000.1,52.0],[-1534.7,-2991.4,53.9],[-1547.3,-2983.4,51.3],[-1560.2,-2976.0,48.6],[-1573.0,-2968.2,45.7],[-1585.5,-2959.7,42.7],[-1597.7,-2950.6,39.3],[-1609.7,-2941.6,35.7],[-1620.9,-2931.3,41.4],[-1632.0,-2920.3,40.5],[-1643.8,-2910.2,36.9],[-1656.3,-2901.7,36.8],[-1669.4,-2894.7,42.8],[-1682.8,-2888.3,48.0],[-1696.2,-2882.2,52.7],[-1709.8,-2876.4,57.0],[-1723.5,-2870.9,61.0],[-1737.4,-2865.7,62.3],[-1751.2,-2860.3,60.2],[-1765.0,-2855.2,57.9],[-1778.9,-2850.1,55.6],[-1792.8,-2844.9,53.1],[-1806.5,-2839.5,50.5],[-1820.5,-2834.6,47.8],[-1834.5,-2829.8,45.0],[-1848.4,-2824.6,41.9],[-1862.3,-2819.5,38.6],[-1876,-2814.1,35.0],[-1889.3,-2807.6,30.9],[-1901.7,-2799.1,28.7],[-1912.5,-2788.1,26.7],[-1920.3,-2775.4,23.3],[-1924.4,-2761.1,25.4],[-1924.9,-2745.8,24.9],[-1921.6,-2731.3,23.5],[-1914.6,-2718.2,25.6],[-1904.5,-2707.2,22.5],[-1891.9,-2699.6,24.4],[-1877.8,-2695.1,31.9],[-1864.1,-2689.6,33.4],[-1850.8,-2683.0,39.9],[-1837.4,-2676.7,45.5],[-1823.9,-2670.7,50.4],[-1810.4,-2664.7,54.9],[-1797.0,-2658.5,54.5],[-1783.7,-2651.8,52.0],[-1770.7,-2644.6,49.3],[-1757.8,-2637.1,46.5],[-1745.0,-2629.5,43.5],[-1732.4,-2621.1,40.3],[-1720.2,-2611.9,36.8],[-1709.0,-2601.2,33.4],[-1699.4,-2589.2,36.1],[-1690.8,-2576.7,42.3],[-1681.4,-2564.7,47.7],[-1672.0,-2552.5,52.6],[-1663.4,-2540.1,50.2],[-1655.3,-2527.4,47.5],[-1648.2,-2514.4,48.9],[-1641.6,-2501.1,46.1],[-1635.8,-2487.5,47.2],[-1630.7,-2473.7,52.0],[-1625.5,-2459.8,56.3],[-1620.2,-2446.0,60.4],[-1615.0,-2432.1,64.2],[-1610.0,-2418.2,67.8],[-1605.1,-2404.3,71.2],[-1600.0,-2390.3,74.4],[-1595.1,-2376.4,77.5],[-1590.1,-2362.5,80.5],[-1585.2,-2348.5,80.2],[-1580.1,-2334.6,78.6],[-1574.9,-2320.8,76.8],[-1569.5,-2307,79.9],[-1563.9,-2293.3,80.5],[-1558.1,-2279.7,78.8],[-1552.2,-2266.2,77.1],[-1546.3,-2252.6,75.3],[-1540.5,-2239.0,73.5],[-1534.6,-2225.4,71.7],[-1528.8,-2211.8,69.8],[-1523.2,-2198.2,67.9],[-1517.6,-2184.5,65.9],[-1511.9,-2170.9,63.9],[-1506.5,-2157.1,61.7],[-1501.5,-2143.2,59.5],[-1496.5,-2129.2,57.3],[-1491.8,-2115.2,56.9],[-1487.6,-2100.9,57.4],[-1483.6,-2086.6,55.0],[-1480,-2072.1,52.5],[-1477,-2057.3,56.9],[-1473.8,-2042.6,56.5],[-1471.0,-2027.8,54.0],[-1468.3,-2012.9,51.4],[-1466.1,-1997.8,48.7],[-1464.4,-1982.5,45.8],[-1463.4,-1967.0,42.6],[-1462.3,-1951.4,39.2],[-1461.5,-1935.8,35.4],[-1460.3,-1921.0,31.4],[-1458.9,-1907.5,27.2],[-1458.4,-1893.4,22.0],[-1454.4,-1879.9,25.6],[-1450.5,-1865.9,22.2],[-1450.8,-1850.8,27.1],[-1454.0,-1836.2,34.9],[-1456.7,-1821.3,37.0],[-1457.9,-1805.8,43.2],[-1459.7,-1790.5,44.4],[-1462.1,-1775.5,49.6],[-1464.4,-1760.4,54.3],[-1467.0,-1745.5,58.6],[-1469.5,-1730.5,57.1],[-1472.0,-1715.6,54.7],[-1474.7,-1700.7,52.1],[-1477.2,-1685.8,49.5],[-1479.9,-1670.9,46.6],[-1483.0,-1656.2,43.6],[-1486.4,-1641.5,40.4],[-1490.9,-1627.4,42.6],[-1496.5,-1613.7,47.8],[-1502.5,-1600.2,52.5],[-1508.8,-1586.8,53.1],[-1515.1,-1573.5,50.5],[-1521.3,-1560.0,47.8],[-1527.5,-1546.6,45.0],[-1533.3,-1533,41.9],[-1539.0,-1519.4,38.6],[-1544.1,-1505.5,35.0],[-1547.7,-1490.9,33.3],[-1549.2,-1475.6,35.7],[-1548.8,-1460.0,42.1],[-1547.6,-1444.6,43.4],[-1546.3,-1429.1,40.1],[-1545.5,-1413.4,36.4],[-1544.3,-1398.0,32.3],[-1541,-1383.3,30.1],[-1535.5,-1369.6,36.5],[-1528.5,-1356.5,35.3],[-1519.9,-1344.0,41.6],[-1511.4,-1331.5,39.0],[-1503.9,-1318.7,35.4],[-1496.8,-1305.6,31.4],[-1488.3,-1293.3,29.3],[-1477.9,-1282.6,36.6],[-1467.0,-1272.1,42.7],[-1456.5,-1260.6,46.1],[-1446.7,-1248.7,42.9],[-1438.0,-1236.3,42.9],[-1429.3,-1223.9,39.5],[-1419.4,-1212.0,45.3],[-1409.8,-1200.3,46.4],[-1400.8,-1188.7,43.4],[-1392.1,-1176.5,40.2],[-1383.1,-1164.2,36.6],[-1373.1,-1152.4,32.6],[-1362.7,-1141.1,28.1],[-1350.9,-1132.1,29.5],[-1338.8,-1123.5,24.5],[-1328.8,-1112.5,29.1],[-1320.0,-1100.3,27.1],[-1309.1,-1089.8,23.2],[-1296.4,-1082.7,20.8],[-1285.6,-1074.7,16.8],[-1278.8,-1062.7,22.5],[-1271.3,-1051.0,16.0],[-1259.8,-1044.2,23.4],[-1247.9,-1037.2,24.0],[-1237.0,-1027.2,32.1],[-1225.0,-1017.8,38.9],[-1212.8,-1008.7,44.8],[-1200.5,-999.7,49.9],[-1188.4,-990.7,49.5],[-1176.7,-981.7,46.7],[-1164.6,-973.2,51.5],[-1152.2,-964.6,56.0],[-1140.1,-955.4,54.1],[-1128.3,-946.2,51.5],[-1116.5,-937.5,48.9],[-1104.3,-929.0,46.1],[-1092.7,-920.4,43.2],[-1081.3,-911.7,40.1],[-1069.7,-903.2,36.7],[-1058.4,-894.3,33.0],[-1047.2,-885.2,28.8],[-1037.4,-874.9,29.0],[-1029.6,-862.9,27.7],[-1024.0,-849.4,30.0],[-1020.7,-834.8,31.5],[-1019.6,-819.2,29.9],[-1018.2,-803.8,24.8],[-1013.5,-789.8,23.6],[-1005.1,-777.4,24.9],[-993.8,-767.6,21.9],[-980.3,-761.7,27.8],[-965.8,-758.1,35.3],[-951.2,-754.8,41.5],[-936.4,-751.8,47.0],[-921.5,-749.1,46.3],[-906.6,-746.4,43.3],[-891.6,-744.1,40],[-876.6,-741.7,36.4],[-862.0,-738.3,32.5],[-847.8,-734.0,28.1],[-834.4,-727.8,22.9],[-823.4,-718.0,20.9],[-816.2,-705.3,26.9],[-811.6,-691.2,31.2],[-807.0,-677.1,26.6],[-799.7,-664.1,25.2],[-789.2,-652.9,30.6],[-777.2,-643.5,37.8],[-764.9,-634.5,36.4],[-752.8,-625.2,32.4],[-741.3,-615.1,27.8],[-732.1,-603.1,26.2],[-725.9,-589.7,33.2],[-720.7,-575.9,36.9],[-714.5,-562.4,33.1],[-706.5,-549.8,32.3],[-696.5,-538.4,36.0],[-685.8,-527.8,33.1],[-675.1,-517.5,28.8],[-663.3,-508.5,23.8],[-649.8,-502.9,25.9],[-635.5,-500.6,21.2],[-621.3,-502.8,27.6],[-607.4,-507.7,35.0],[-593.6,-513.0,31.3],[-579.3,-517.0,26.6],[-563.8,-518.2,34.6],[-548.2,-517.6,41.2],[-532.9,-516.0,46.8],[-517.5,-514.4,51.8],[-502.1,-512.8,52.2],[-486.9,-511.1,49.5],[-471.5,-509.6,46.6],[-456.4,-507.5,43.7],[-441.7,-504.2,48.9],[-427.3,-500.3,50.3],[-413.2,-495.8,47.6],[-399.3,-490.6,44.7],[-385.8,-484.7,45.8],[-372.6,-477.9,50.7],[-359.5,-470.9,51.7],[-346.5,-463.7,49.0],[-333.4,-456.7,46.2],[-320.5,-449.2,43.2],[-307.6,-441.8,40.0],[-294.5,-434.7,36.5],[-280.9,-428.9,36.7],[-266.7,-424.5,35.0],[-252.0,-421.5,30.9],[-236.5,-420.8,34.9],[-221.2,-422.1,31.6],[-206.6,-425.5,30.5],[-192.8,-430.9,37.5],[-179.1,-436.4,43.4],[-165.4,-441.9,48.5],[-151.8,-447.9,52.0],[-138.5,-454.3,49.4],[-125.4,-461.3,46.6],[-112.6,-469.1,44.1],[-100.3,-478.0,45.4],[-88.5,-488.0,44.4],[-77.2,-499.1,41.0],[-67.1,-510.9,37.5],[-58.6,-523.4,40.0],[-51.1,-536.3,45.6],[-43.8,-549.2,46.4],[-36.8,-562.4,43.4],[-30.1,-575.6,40.2],[-22.6,-588.5,36.7],[-15.4,-601.5,32.9],[-6.8,-613.9,30.1],[4,-624.8,26.5],[16.5,-633.0,20.8],[30.3,-636.1,16.5],[43.5,-632.1,17.4],[54.2,-622.0,26.1],[63.0,-609.9,31.6],[70.8,-597.0,27.0],[76.2,-583.4,21.6],[83.8,-571.8,16.6],[95.7,-565.1,23.3],[109.9,-561.1,25.2],[123.3,-555,21.3],[134.3,-544.8,24.1],[142.2,-532.3,23.7],[149.8,-520.5,17.6],[160.8,-512.8,23.1],[174.0,-507.0,22.5],[186.4,-501.2,16.1],[198.6,-501.0,20.9],[212.3,-502.3,20.8],[225.5,-499.4,13.6],[233.6,-489.8,19.7],[239.0,-477.4,14.4],[248.2,-471.5,11.8],[260.9,-474.6,22],[273.9,-481.3,30.6],[287.1,-488.1,28.0],[300.8,-493.3,22.8],[315.3,-494.6,24.6],[330.1,-492.4,31.1],[345.0,-490,26.3],[359.9,-490.1,20.6],[373.6,-495.1,20.4],[384.6,-504.7,21.4],[392.2,-517.4,29.4],[398.9,-530.6,36.6],[406.9,-543.3,37.5],[415.1,-555.9,33.7],[422.9,-568.6,29.4],[432.8,-580.5,34.5],[444.1,-591.5,41.2],[455.8,-602.0,46.9],[467.4,-612.4,52.0],[479.0,-623.1,50.1],[490.6,-633.9,47.2],[502.2,-644.5,44.1],[513.4,-655.6,40.7],[523.9,-667.3,37.1],[532.8,-679.6,38.9],[540.4,-692.5,44.7],[547.7,-705.4,49.7],[554.8,-718.5,53.8],[561.5,-731.7,51.2],[568.5,-744.8,48.5],[576.2,-757.6,45.7],[584.9,-770.0,46.8],[594.2,-782.2,51.8],[603.6,-794.3,56.3],[613.2,-806.3,55.6],[623.5,-818.0,59.9],[633.8,-829.8,64.0],[644.1,-841.5,67.8],[654.5,-853.2,71.4],[664.9,-864.9,74.8],[675.2,-876.6,78.1],[685.6,-888.3,77.2],[695.7,-900.1,75.4],[705.9,-911.9,73.5],[716.1,-923.7,71.5],[726.1,-935.5,69.6],[736.3,-947.3,67.5],[746.4,-959.1,65.4],[756.8,-970.8,63.2],[767.0,-982.6,61.0],[777.0,-994.5,58.6],[787.1,-1006.3,56.2],[797.9,-1017.8,54.9],[809.1,-1029.1,52.2],[820.5,-1040.2,49.4],[832.2,-1050.6,46.5],[844.4,-1060.0,43.4],[856.9,-1068.4,40.1],[869.4,-1076.2,36.7],[880.9,-1084.5,33],[892.9,-1092.1,34.5],[905.8,-1099.2,40.6],[918.7,-1106.6,46.1],[931.5,-1114.3,51.0],[944.3,-1122.1,55.5],[957.2,-1129.6,59.7],[970.1,-1136.9,63.5],[983.0,-1144.6,67.2],[995.7,-1152.4,70.7],[1008.5,-1160.2,70.2],[1021.4,-1167.7,71.0],[1034.3,-1175.1,72.6],[1047.2,-1182.7,75.8],[1060.0,-1190.4,78.4],[1072.8,-1198.1,76.7],[1085.7,-1205.7,74.9],[1098.5,-1213.2,73.1],[1111.4,-1220.8,71.2],[1124.2,-1228.5,69.3],[1137.0,-1236.3,67.3],[1149.8,-1244.0,65.3],[1162.6,-1251.7,63.2],[1175.4,-1259.4,61.0],[1188.2,-1267.0,58.8],[1201.2,-1274.5,56.5],[1214.0,-1282.0,54.0],[1226.9,-1289.7,51.5],[1239.8,-1297.0,48.8],[1252.7,-1304.5,46],[1265.5,-1312.3,43.0],[1278.3,-1319.9,39.7],[1290.6,-1327.9,36.2],[1302.8,-1335.7,35.7],[1315.9,-1342.4,41.7],[1328.9,-1349.6,47.0],[1341.8,-1357.1,51.9],[1354.7,-1364.6,56.3],[1367.5,-1372.3,60.4],[1380.2,-1380.1,64.2],[1393.2,-1387.6,67.8],[1406.1,-1394.9,66.5],[1418.9,-1402.6,70.0],[1431.7,-1410.4,71.4],[1444.5,-1418.2,69.5],[1457.3,-1425.7,70.2],[1470.3,-1433.1,71.3],[1483.1,-1440.7,74.6],[1496.0,-1448.4,77.8],[1508.8,-1456.1,80.8],[1521.7,-1463.6,83.7],[1534.5,-1471.2,86.5],[1547.4,-1478.8,89.2],[1560.2,-1486.4,87.7],[1573.0,-1494.1,86.1],[1585.9,-1501.7,84.5],[1598.8,-1509.1,82.9],[1611.7,-1516.6,83.4],[1624.5,-1524.4,81.8],[1637.3,-1532.2,80.1],[1650.2,-1539.6,82.6],[1663.1,-1547.1,81.0],[1676.0,-1554.6,79.3],[1688.8,-1562.3,77.6],[1701.6,-1569.9,75.8],[1714.6,-1577.2,74.0],[1727.5,-1584.6,72.2],[1740.4,-1592.3,70.3],[1753.3,-1599.7,68.4],[1766.3,-1606.9,66.4],[1779.1,-1614.6,69.9],[1792,-1622.1,73.2],[1805.0,-1629.4,72.2],[1817.9,-1636.9,70.3],[1830.8,-1644.3,68.4],[1843.7,-1651.7,66.4],[1856.7,-1659.2,64.3],[1869.6,-1666.5,62.2],[1882.6,-1673.8,60.0],[1895.7,-1680.8,57.8],[1908.6,-1688.3,61.2],[1921.5,-1695.8,58.9],[1934.5,-1702.9,56.6],[1947.5,-1710.3,54.2],[1960.3,-1718.1,51.6],[1973.3,-1725.3,52.6],[1986.4,-1732.3,57.0],[1999.3,-1739.7,61.0],[2012.3,-1747.0,64.8],[2025.3,-1754.3,68.4],[2038.3,-1761.4,66.8],[2051.2,-1768.8,67.6],[2064.1,-1776.5,71.0],[2076.9,-1784.1,70.3],[2089.9,-1791.3,73.6],[2102.9,-1798.5,76.8],[2115.8,-1806,79.8],[2128.8,-1813.3,79.3],[2141.8,-1820.5,77.6],[2154.7,-1828.0,75.9],[2167.7,-1835.2,74.1],[2180.8,-1842.3,72.3],[2193.7,-1849.7,70.4],[2206.6,-1857.2,68.5],[2219.7,-1864.4,66.5],[2232.7,-1871.5,64.4],[2245.6,-1879.0,62.3],[2258.5,-1886.4,60.1],[2271.6,-1893.5,57.9],[2284.6,-1900.8,58.8],[2297.4,-1908.4,62.7],[2310.4,-1915.8,66.4],[2323.4,-1923.0,69.9],[2336.3,-1930.4,73.2],[2349.3,-1937.7,72.4],[2362.3,-1944.8,70.5],[2375.3,-1952.1,68.6],[2388.2,-1959.5,66.6],[2401.2,-1966.9,64.6],[2414.1,-1974.3,62.5],[2427.1,-1981.6,60.3],[2440.1,-1988.8,58.0],[2453.1,-1996.2,55.6],[2466.0,-2003.5,53.2],[2479.0,-2010.8,50.6],[2492.0,-2018.0,47.9],[2505.1,-2025.1,45.0],[2518.1,-2032.3,41.9],[2531.0,-2039.9,40.7],[2543.6,-2048.1,37.2],[2556.6,-2055.1,43.1],[2569.8,-2062.1,48.3],[2582.9,-2069.0,52.5],[2596.2,-2075.5,49.9],[2609.6,-2081.8,47.2],[2622.7,-2088.8,52.0],[2635.9,-2095.6,55.0],[2649.1,-2102.2,52.5],[2662.5,-2108.6,49.9],[2675.7,-2115.3,47.1],[2688.8,-2122.2,44.2],[2701.9,-2129.4,41.0],[2714.6,-2137.2,37.6],[2726.8,-2146.5,42.6],[2738.3,-2156.9,39.1],[2748.7,-2168.4,37.2],[2757.9,-2180.6,33.4],[2765.1,-2193.6,36.0],[2770.8,-2207.3,36.0],[2774.8,-2221.6,42.1],[2778.0,-2236.3,39.4],[2779.8,-2251.5,39.8],[2780.2,-2267.3,37.1],[2779,-2282.7,37.1],[2776.3,-2297.6,43.2],[2773.3,-2312.4,44.0],[2770.1,-2327.0,40.8],[2766,-2341.3,37.4],[2761.6,-2355.5,33.6],[2756,-2369.2,33.3],[2748.7,-2382.2,39.8],[2741.0,-2394.8,36.7],[2732.8,-2406.8,32.9],[2724.6,-2419.1,28.6],[2714.9,-2430.5,23.8],[2702.7,-2438.9,28.1],[2689.2,-2445.0,35.5],[2675.4,-2450.3,41.7],[2661.4,-2455.2,47.0],[2647.6,-2460.3,51.8],[2633.5,-2465.1,56.2],[2619.6,-2470.1,55.4],[2605.7,-2475.0,52.9],[2591.9,-2480.5,51.5],[2578.2,-2486.0,48.8],[2564.5,-2491.5,46.0],[2550.7,-2496.7,43.0],[2536.9,-2502.3,39.8],[2523.5,-2508.4,36.3],[2510.2,-2514.9,32.5],[2497.2,-2522.1,28.0],[2485.2,-2531.8,35.0],[2473.7,-2542.5,40.2],[2463.1,-2553.4,39.2],[2453.6,-2564.7,35.6],[2443.2,-2576.0,31.5],[2433.6,-2588.0,26.7],[2426.9,-2601.2,23.3],[2424.3,-2615.4,19.8],[2427.0,-2629.3,19.6],[2434.4,-2641.3,26.9],[2444.2,-2651.4,34.2],[2455.3,-2660.6,40.4],[2466.8,-2669.2,45.7],[2478.5,-2677.4,47.7],[2490.8,-2685.2,51.5],[2503.4,-2693.4,48.8],[2515.9,-2701.9,45.9],[2528.4,-2710.3,42.8],[2540.9,-2718.6,39.5],[2553.7,-2726.5,36.0],[2566.4,-2734.3,32],[2579.9,-2740.6,29.2],[2594.2,-2744.6,29.6],[2608.9,-2746.9,24.6],[2623.6,-2745.8,25.9],[2637.7,-2741.4,31.3],[2651.0,-2734.9,37.7],[2663.7,-2726.8,43.6],[2675.9,-2717.7,41.8],[2687.6,-2707.4,46.7],[2699.2,-2696.8,43.6],[2710.8,-2686.0,40.2],[2722.4,-2675.5,36.5],[2734.7,-2666.5,32.6],[2747.8,-2659.4,28.5],[2761.8,-2654.8,33.9],[2776.7,-2652.0,36.9],[2792.0,-2651.0,35.2],[2807.5,-2651.7,41.6],[2823.1,-2652.6,43.2],[2838.6,-2653.9,39.8],[2853.6,-2656.3,36.2],[2868,-2660.1,42.4],[2882.2,-2664.3,47.6],[2896.6,-2668.3,46.3],[2911.1,-2672.0,43.3],[2925.4,-2675.9,40.1],[2939.3,-2681.0,45.6],[2953.2,-2686.1,46.4],[2967.4,-2690.4,51.3],[2981.7,-2694.7,49.6],[2995.7,-2699.6,46.9],[3009.7,-2704.3,43.9],[3023.7,-2709.0,40.8],[3037.9,-2713.4,39.3],[3052.6,-2716.6,45.0],[3067.3,-2719.8,50.0],[3082.1,-2722.6,48.9],[3096.8,-2725.8,46.1],[3111.5,-2728.9,43.0],[3126.3,-2731.7,39.8],[3141.0,-2734.7,36.2]];
+var clamp=function(v,a,b){return v<a?a:(v>b?b:v);};
+function toast(msg){var e=$('toast');e.textContent=msg;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('on');},1500);}
+function fmt(t){if(!isFinite(t)||t<=0)return '--:--.---';var m=Math.floor(t/60),s=Math.floor(t%60),ms=Math.floor((t%1)*1000);
+  return (m<10?'0':'')+m+':'+(s<10?'0':'')+s+'.'+('00'+ms).slice(-3);}
+function drawDial(kmh,rpm){
+  var W=308,c=W/2,R=132;dctx.clearRect(0,0,W,W);
+  dctx.save();dctx.translate(c,c);
+  dctx.strokeStyle='rgba(130,220,215,.16)';dctx.lineWidth=18;
+  dctx.beginPath();dctx.arc(0,0,R-9,Math.PI*0.75,Math.PI*2.25);dctx.stroke();
+  dctx.strokeStyle='rgba(110,240,224,.85)';dctx.lineWidth=18;dctx.lineCap='round';
+  dctx.beginPath();dctx.arc(0,0,R-9,Math.PI*0.75,Math.PI*0.75+Math.PI*1.5*clamp(kmh/300,0,1));dctx.stroke();
+  for(var i=0;i<=10;i++){
+    var ang=Math.PI*0.75+Math.PI*1.5*i/10;
+    var r1=R-30,r2=R-38;
+    dctx.strokeStyle=i>=8?'rgba(255,110,90,.85)':'rgba(220,245,240,.7)';dctx.lineWidth=3;
+    dctx.beginPath();dctx.moveTo(Math.cos(ang)*r1,Math.sin(ang)*r1);
+    dctx.lineTo(Math.cos(ang)*r2,Math.sin(ang)*r2);dctx.stroke();
+    dctx.fillStyle='rgba(220,245,240,.65)';dctx.font='16px sans-serif';dctx.textAlign='center';dctx.textBaseline='middle';
+    dctx.fillText(String(i*30),Math.cos(ang)*(R-54),Math.sin(ang)*(R-54));
+  }
+  dctx.fillStyle='#fff';dctx.font='bold 52px sans-serif';dctx.textAlign='center';dctx.textBaseline='middle';
+  dctx.fillText(String(Math.round(kmh)),0,-18);
+  dctx.fillStyle='rgba(190,240,235,.7)';dctx.font='18px sans-serif';dctx.fillText('KM/H',0,22);
+  dctx.restore();
+}
+function mapXY(x,z,W){
+  var mb=mapBounds,m=18,s=Math.min((W-2*m)/(mb.b-mb.a),(W-2*m)/(mb.d-mb.c));
+  return [m+(x-mb.a)*s+((W-2*m)-(mb.b-mb.a)*s)/2, W-(m+(z-mb.c)*s+((W-2*m)-(mb.d-mb.c)*s)/2)];
+}
+function drawMap(k){
+  var W=336;mctx.clearRect(0,0,W,W);
+  mctx.fillStyle='rgba(8,20,26,.55)';mctx.fillRect(0,0,W,W);
+  mctx.strokeStyle='rgba(130,220,205,.85)';mctx.lineWidth=2.4;mctx.lineJoin='round';
+  mctx.beginPath();
+  for(var i=0;i<N;i+=2){var q=mapXY(P[i].x,P[i].z,W);if(i===0)mctx.moveTo(q[0],q[1]);else mctx.lineTo(q[0],q[1]);}
+  mctx.closePath();mctx.stroke();
+  mctx.strokeStyle='rgba(255,190,100,.35)';mctx.lineWidth=1;mctx.stroke();
+  var s=mapXY(P[0].x,P[0].z,W);mctx.fillStyle='#ffe08a';mctx.fillRect(s[0]-3,s[1]-3,6,6);
+  var q2=mapXY(car.x,car.z,W);
+  mctx.fillStyle='#ff5f5f';mctx.beginPath();mctx.arc(q2[0],q2[1],5.5,0,6.283);mctx.fill();
+  mctx.strokeStyle='rgba(255,95,95,.45)';mctx.lineWidth=2;mctx.beginPath();mctx.arc(q2[0],q2[1],10,0,6.283);mctx.stroke();
+}
+function sectorName(s){var n=SECTORS[0][1];for(var i=0;i<SECTORS.length;i++)if(s>=SECTORS[i][0])n=SECTORS[i][1];return n;}
+var SECTORS=[[0,'Start / Finish'],[1200,'Hatzenbach'],[2900,'Hocheichen'],[3900,'Flugplatz'],
+  [5200,'Aremberg'],[6300,'Fuchsröhre'],[7400,'Adenauer Forst'],[9000,'Metzgesfeld'],
+  [10600,'Bergwerk'],[12300,'Kesselchen'],[13500,'Karussell'],[15000,'Hohe Acht'],
+  [16600,'Brünnchen'],[17600,'Pflanzgarten'],[18600,'Schwalbenschwanz'],[19400,'Döttinger Höhe']];
+/* ============================================================
+ * RX7 ULTIMATE - 车损 / 爆胎 / 操控中文反馈（HTML 与 UE CEF 共用）
+ *
+ * 只把数值转成中文提示，不产生物理效果。
+ * 双版同步：build.js 会注入本文件；tools/生成UI层.py 也会原样注入 UE CEF。
+ * ============================================================ */
+var RX7Feedback = (function () {
+  var PARTS = [
+    { bit: 1, name: '前保险杠' },
+    { bit: 2, name: '后保险杠' },
+    { bit: 4, name: '左前翼子板' },
+    { bit: 8, name: '右前翼子板' },
+    { bit: 16, name: '左后翼子板' },
+    { bit: 32, name: '右后翼子板' }
+  ];
+  var TIRE_NAMES = { FL: '左前', FR: '右前', RL: '左后', RR: '右后' };
+  var TIRE_ORDER = ['FL', 'FR', 'RL', 'RR'];
+  var TIRE_BITS = { FL: 1, FR: 2, RL: 4, RR: 8 };
+
+  function clamp(v, a, b) {
+    v = Number(v) || 0;
+    return v < a ? a : (v > b ? b : v);
+  }
+
+  function partText(dp, dmg) {
+    var bits = Number(dp) || 0;
+    var d = clamp(dmg, 0, 100);
+    if (!bits) return d > 0 ? '车身受损' : '车身完好';
+    var severe = d >= 65 ? '脱落' : (d >= 30 ? '开裂变形' : '轻微凹陷');
+    var names = [];
+    for (var i = 0; i < PARTS.length && names.length < 2; i++) {
+      if (bits & PARTS[i].bit) names.push(PARTS[i].name + severe);
+    }
+    return names.join(' · ');
+  }
+
+  function blownNames(tb) {
+    var bits = Number(tb) || 0;
+    var out = [];
+    for (var i = 0; i < TIRE_ORDER.length; i++) {
+      var k = TIRE_ORDER[i];
+      if (bits & TIRE_BITS[k]) out.push(TIRE_NAMES[k]);
+    }
+    return out;
+  }
+
+  function tireText(tb, integrity) {
+    var names = blownNames(tb);
+    if (names.length) {
+      var dir = names.join('、');
+      var pull = '';
+      var left = (Number(tb) & 5) ? 1 : 0;
+      var right = (Number(tb) & 10) ? 1 : 0;
+      if (left > right) pull = ' · 向左跑偏';
+      else if (right > left) pull = ' · 向右跑偏';
+      return '爆胎：' + dir + '胎失压 · 制动距离变长' + pull;
+    }
+    var weakest = '';
+    var minV = 101;
+    for (var i = 0; i < TIRE_ORDER.length; i++) {
+      var k = TIRE_ORDER[i];
+      var v = clamp(integrity && integrity[k], 0, 100);
+      if (v < minV) { minV = v; weakest = TIRE_NAMES[k]; }
+    }
+    if (minV < 35) return '轮胎磨损：' + weakest + ' ' + Math.round(minV) + '% · 抓地下降';
+    return '四胎正常 · 抓地良好';
+  }
+
+  function handlingText(dmg, tb, integrity) {
+    var d = clamp(dmg, 0, 100) / 100;
+    var bits = Number(tb) || 0;
+    var blown = 0, left = 0, right = 0, worn = 0;
+    for (var i = 0; i < TIRE_ORDER.length; i++) {
+      var k = TIRE_ORDER[i];
+      var v = clamp(integrity && integrity[k], 0, 100);
+      worn += 100 - v;
+      if (bits & TIRE_BITS[k]) {
+        blown++;
+        if (k === 'FL' || k === 'RL') left++; else right++;
+      }
+    }
+    var gripLoss = clamp(15 * d + 18 * blown + 8 * (worn / 400), 0, 65);
+    var powerLoss = Math.round(30 * d);
+    var vmaxLoss = Math.round(20 * d + 6 * blown);
+    var brakeAdd = Math.round((1 / (1 - gripLoss / 100) - 1) * 100);
+    var out = [];
+    if (powerLoss >= 2) out.push('动力 -' + powerLoss + '%');
+    if (gripLoss >= 2) out.push('抓地 -' + Math.round(gripLoss) + '%');
+    if (brakeAdd >= 3) out.push('制动距离 +' + brakeAdd + '%');
+    if (vmaxLoss >= 2) out.push('极速 -' + vmaxLoss + '%');
+    if (left > right) out.push('向左跑偏');
+    else if (right > left) out.push('向右跑偏');
+    else if (blown > 0) out.push('四轮阻力增大');
+    return out.length ? out.join(' · ') : '一切正常';
+  }
+
+  return {
+    partText: partText,
+    tireText: tireText,
+    handlingText: handlingText,
+    blownNames: blownNames,
+    tireNames: TIRE_NAMES,
+    tireOrder: TIRE_ORDER
+  };
+})();
+
+/* ============================================================
+ * RX7 ULTIMATE · 自学习巡航模型（运行时参数层 + 在线自适应）
+ *
+ * 分两层，各司其职：
+ *  A. 离线进化训练台（tools/evolution-server.js + tools/sim.js）
+ *     仿真器可以在完全相同的工况下重复实验，因此用 (1+1)-ES /
+ *     小种群进化做严谨的参数搜索，收敛后把最优参数写回本文件。
+ *  B. 游戏内在线自适应（本文件）
+ *     真实驾驶不可能重跑「同一段弯」做 A/B 对比，所以不做候选
+ *     对照实验，改为「观测信号 → 小步有界调整」+ 精英保留回滚：
+ *     每 5 秒游戏时间评估一次窗口指标，按外跑趋势 / 脱轨比例 /
+ *     速度达成率 / 转向抖动微调参数；一旦连续变差就回滚到历史
+ *     最优。结果：越开越稳，学坏能自动退回去，且跨会话持久化。
+ *
+ * 两层共用 RX7_AUTO_DEFAULTS / RX7_AUTO_BOUNDS。
+ * 训练台「应用最优参数」会直接改写 __AUTO_PARAMS_BEGIN__ 区块，
+ * 因此该区块格式必须保持为单行一个参数的字面量对象。
+ *
+ * 本文件被 tools/build.js 注入游戏主作用域，暴露全局 RX7Auto。
+ * get() 返回的是实时引用（热路径每帧读取，不能 clone），
+ * 需要拷贝请用 snapshot()。
+ * ============================================================ */
+
+/* __AUTO_PARAMS_BEGIN__ */
+var RX7_AUTO_DEFAULTS = {
+  VMAX: 30.709645,
+  BRK: 7.829244,
+  cornerScale: 0.73175,
+  scanPoints: 235,
+  scanDist: 489.900185,
+  targetMin: 15.965632,
+  thrHyst: 0.137508,
+  brkHyst: 2.169236,
+  lookBase: 7.404734,
+  lookScale: 0.518247,
+  lookMin: 7.216765,
+  lookMax: 13.502851,
+  turnLimit: 0.79566,
+  tanMix: 1,
+  sgNum: 15.958862,
+  sgMin: 0.793557,
+  sgMax: 1.158925,
+  kLatBase: 0.040019,
+  kLatScale: 0.000546,
+  kLatMin: 0.073772,
+  kLatMax: 0.143656,
+  yawGapThreshold: 0.604216,
+  yawGapGain: 2.040841,
+  yawGapDamp: 0.26551,
+  slipSpeedGate: 8.025743,
+  slipThreshold: 0.566333,
+  yawDampBase: 2.604521,
+  slipDampThreshold: 0.345429,
+  yawDampGain: 16.801919,
+  yawRateLimit: 1.3081,
+  wSpeed: 0.55,
+  wLat: 1,
+  wOff: 3,
+  wSteer: 0.06
+};
+/* __AUTO_PARAMS_END__ */
+
+/* 出厂参数版本戳：训练台每次「应用最优参数并重建」后应递增。
+   游戏内 localStorage 存档会记录 rev；一旦出厂参数升级，旧存档
+   （含旧 params / 旧 best / 旧 bestScore）整体作废，避免用户实测时
+   被上一版学出来的坏参数覆盖掉新训练结果。
+   ★ 必须放在 __AUTO_PARAMS_END__ 区块之外：训练台只替换区块内容。 */
+var RX7_AUTO_REV = 2;
+
+/* 参数安全边界：离线进化与在线自适应都被 clamp 在这里，
+   防止模型学到「高速不刹车」这类危险解。 */
+var RX7_AUTO_BOUNDS = {
+  VMAX: [16, 42], BRK: [1.5, 9], cornerScale: [0.35, 0.95],
+  scanPoints: [80, 400], scanDist: [200, 900], targetMin: [4, 16],
+  thrHyst: [0, 1.5], brkHyst: [0, 4],
+  lookBase: [2, 14], lookScale: [0.15, 0.9], lookMin: [4, 16], lookMax: [12, 34],
+  turnLimit: [0.3, 1.8], tanMix: [1, 10],
+  sgNum: [4, 18], sgMin: [0.2, 0.9], sgMax: [0.7, 1.8],
+  kLatBase: [0.02, 0.18], kLatScale: [0.0002, 0.005],
+  kLatMin: [0.02, 0.2], kLatMax: [0.08, 0.3],
+  yawGapThreshold: [0.5, 2.0], yawGapGain: [0.5, 4], yawGapDamp: [0.1, 0.9],
+  slipSpeedGate: [3, 15], slipThreshold: [0.2, 1.0],
+  yawDampBase: [0.5, 5], slipDampThreshold: [0.1, 0.6],
+  yawDampGain: [3, 30], yawRateLimit: [0.8, 2.4],
+  wSpeed: [0, 2], wLat: [0, 3], wOff: [0, 8], wSteer: [0, 0.3]
+};
+
+var RX7Auto = (function () {
+  var KEY = 'rx7_autopilot_v1';
+  var WINDOW_SEC = 5;          // 一个评估窗口的游戏时长
+  var EDGE_SEC = 1.5;          // 窗口头/尾各取 1.5 秒比较 lat 趋势
+  var MAX_HISTORY = 240;
+
+  function clone(o) { var r = {}, k; for (k in o) if (o.hasOwnProperty(k)) r[k] = o[k]; return r; }
+  function num(v, d) { return (typeof v === 'number' && isFinite(v)) ? v : d; }
+  function clampP(p) {
+    var r = clone(RX7_AUTO_DEFAULTS), k;
+    for (k in RX7_AUTO_BOUNDS) {
+      if (!RX7_AUTO_BOUNDS.hasOwnProperty(k)) continue;
+      var b = RX7_AUTO_BOUNDS[k], v = num(p[k], r[k]);
+      r[k] = v < b[0] ? b[0] : (v > b[1] ? b[1] : v);
+      if (k === 'scanPoints' || k === 'tanMix') r[k] = Math.round(r[k]);
+    }
+    return r;
+  }
+
+  var params = clone(RX7_AUTO_DEFAULTS);
+  var best = clone(RX7_AUTO_DEFAULTS);
+  var bestScore = -Infinity;
+  var gen = 0, improved = 0, badStreak = 0, lastScore = 0;
+  var trainerGen = 0, trainerScore = null;
+  var running = true, lastAction = '等待首个评估窗口', history = [];
+  var acc = null, totalFrames = 0, totalTime = 0;
+
+  function blank() {
+    return { dt: 0, reward: 0, latEarly: 0, latEarlyDt: 0, latLate: 0, latLateDt: 0,
+      offDt: 0, speedSum: 0, targetSum: 0, steerSum: 0, absLatMax: 0 };
+  }
+  acc = blank();
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        v: 1, rev: RX7_AUTO_REV, params: params, best: best, bestScore: bestScore,
+        gen: gen, improved: improved, history: history.slice(-MAX_HISTORY),
+        trainerGen: trainerGen, trainerScore: trainerScore
+      }));
+    } catch (e) {}
+  }
+  function load() {
+    try {
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!o || o.v !== 1) return;
+      /* 出厂参数已升级：整体丢弃旧存档（含旧 params / best / bestScore），
+         强制以新训练的出厂值起步，之后由在线学习重新积累。 */
+      if (o.rev !== RX7_AUTO_REV) {
+        try { localStorage.removeItem(KEY); } catch (e2) {}
+        lastAction = '出厂巡航参数已升级 → 采用新训练结果，旧学习存档作废';
+        return;
+      }
+      params = clampP(o.params || {});
+      best = clampP(o.best || {});
+      bestScore = num(o.bestScore, -Infinity);
+      gen = num(o.gen, 0) | 0;
+      improved = num(o.improved, 0) | 0;
+      trainerGen = num(o.trainerGen, 0) | 0;
+      trainerScore = (typeof o.trainerScore === 'number' && isFinite(o.trainerScore)) ? o.trainerScore : null;
+      history = Array.isArray(o.history) ? o.history.slice(-MAX_HISTORY) : [];
+      lastAction = '已恢复上次学习进度（第 ' + gen + ' 代）';
+    } catch (e) {}
+  }
+  load();
+
+  /* ---- 单帧奖励：跑得快、贴中线、不脱轨、转向平稳 ---- */
+  function rewardOf(s, dt) {
+    var p = params;
+    var lat = Math.abs(s.lat || 0) / 6.6;
+    var r = p.wSpeed * Math.min((s.speed || 0) / 30, 1.2)
+      - p.wLat * Math.min(lat * lat, 2.56)
+      - p.wOff * (s.offTrack ? 1 : 0)
+      - p.wSteer * Math.abs(s.steerTarget || 0);
+    return r * dt;
+  }
+
+  function step(p, key, factor) {
+    var b = RX7_AUTO_BOUNDS[key], v = p[key] * factor;
+    p[key] = v < b[0] ? b[0] : (v > b[1] ? b[1] : v);
+  }
+
+  /* ---- 窗口结束：按观测指标做一次小步有界自适应 ---- */
+  function finishWindow() {
+    if (acc.dt < 1.0) { acc = blank(); return; }
+    var ratio = function (a, b) { return b > 0.01 ? a / b : 0; };
+    var offRatio = acc.offDt / acc.dt;
+    var latEarly = ratio(acc.latEarly, acc.latEarlyDt);
+    var latLate = ratio(acc.latLate, acc.latLateDt);
+    var latTrend = latLate - latEarly;
+    var speedRatio = ratio(acc.speedSum, acc.targetSum);
+    var steerMean = ratio(acc.steerSum, acc.dt);
+    var score = acc.reward / acc.dt;
+
+    var acts = [];
+    if (offRatio > 0.02 || latTrend > 0.45 || acc.absLatMax > 6.6) {
+      /* 往外跑 / 脱轨：更早刹车、压低极速、加强回中 */
+      step(params, 'VMAX', 0.985); step(params, 'BRK', 1.02);
+      step(params, 'cornerScale', 0.992); step(params, 'kLatBase', 1.02);
+      acts.push('检测到外跑 → 提前刹车 / 加强回中');
+    } else if (speedRatio < 0.72 && offRatio === 0) {
+      /* 太保守：缓慢放开速度 */
+      step(params, 'VMAX', 1.012); step(params, 'BRK', 0.994);
+      step(params, 'cornerScale', 1.006);
+      acts.push('速度达成率偏低 → 适度提速');
+    } else if (latTrend < -0.15 && offRatio === 0 && speedRatio < 0.9) {
+      step(params, 'VMAX', 1.006);
+      acts.push('回中稳定 → 微提速');
+    }
+    if (steerMean > 0.55) { step(params, 'sgNum', 0.99); acts.push('转向抖动偏大 → 降增益'); }
+    else if (steerMean < 0.16 && latTrend > 0.2) { step(params, 'sgNum', 1.01); acts.push('回中偏慢 → 提增益'); }
+
+    /* 精英保留：分数创新高才更新 best；连续 3 个窗口变差则回滚 */
+    if (score > bestScore) {
+      bestScore = score; best = clone(params); improved++; badStreak = 0;
+      acts.push('刷新历史最优');
+    } else {
+      badStreak++;
+      if (badStreak >= 3) { params = clone(best); badStreak = 0; acts.push('连续变差 → 回滚到历史最优'); }
+    }
+
+    gen++; lastScore = score;
+    history.push({ gen: gen, score: +score.toFixed(4), best: +(bestScore === -Infinity ? 0 : bestScore).toFixed(4),
+      lat: +latLate.toFixed(2), off: +offRatio.toFixed(3), spd: +speedRatio.toFixed(2) });
+    if (history.length > MAX_HISTORY) history.shift();
+    lastAction = acts.length ? acts.join('；') : '保持当前参数';
+    if (gen % 3 === 0) save();
+    acc = blank();
+  }
+
+  return {
+    /* 热路径：返回实时引用，调用方只读 */
+    get: function () { return params; },
+    snapshot: function () { return clone(params); },
+    bounds: function () { return RX7_AUTO_BOUNDS; },
+    defaults: function () { return clone(RX7_AUTO_DEFAULTS); },
+    /* 合并参数并 clamp；来自训练台 / 调试钩子 */
+    set: function (patch) {
+      if (!patch) return clone(params);
+      var k;
+      for (k in patch) if (patch.hasOwnProperty(k) && RX7_AUTO_BOUNDS.hasOwnProperty(k)) {
+        params[k] = patch[k];
+      }
+      params = clampP(params);
+      return clone(params);
+    },
+    /* 训练台把离线最优解注入游戏 */
+    setBest: function (p, score) {
+      var c = clampP(p || {});
+      params = clone(c); best = clone(c);
+      bestScore = (typeof score === 'number' && isFinite(score)) ? score : -Infinity;
+      badStreak = 0; save();
+      return clone(params);
+    },
+    reset: function () {
+      params = clone(RX7_AUTO_DEFAULTS); best = clone(RX7_AUTO_DEFAULTS);
+      bestScore = -Infinity; gen = 0; improved = 0; badStreak = 0;
+      lastScore = 0; history = []; acc = blank();
+      lastAction = '已重置为出厂参数'; save();
+      return clone(params);
+    },
+    applyBest: function () { params = clone(best); badStreak = 0; lastAction = '已载入历史最优参数'; return clone(params); },
+    /* exe 内置后台训练器注入「经过 11 组工况验证」的最优解。
+       两套评分量纲不同（在线是每秒奖励 ~0.4，后台是加权 fitness ~5），
+       所以重置 bestScore 让在线学习重新积累窗口，避免被判成永远没进步。 */
+    ingestBest: function (p, meta) {
+      var c = clampP(p || {});
+      params = clone(c); best = clone(c);
+      bestScore = -Infinity; badStreak = 0;
+      trainerGen = (meta && typeof meta.gen === 'number') ? meta.gen : trainerGen;
+      trainerScore = (meta && typeof meta.score === 'number' && isFinite(meta.score)) ? meta.score : trainerScore;
+      lastAction = '后台自学习第 ' + trainerGen + ' 代 · 验证得分 ' +
+        (trainerScore === null ? '—' : Number(trainerScore).toFixed(3)) + ' → 已应用到当前驾驶';
+      save();
+      return clone(params);
+    },
+    startTraining: function () { running = true; lastAction = '在线学习已开启'; },
+    stopTraining: function () { running = false; lastAction = '在线学习已暂停'; },
+    isRunning: function () { return running; },
+
+    /* 每帧由自动巡航控制器调用（仅自动巡航开启时） */
+    observe: function (s, dt) {
+      if (!s || !(dt > 0)) return;
+      totalFrames++; totalTime += dt;
+      if (!running) return;
+      var lat = Math.abs(s.lat || 0), t = acc.dt;
+      acc.dt += dt;
+      acc.reward += rewardOf(s, dt);
+      if (t < EDGE_SEC) { acc.latEarly += lat * dt; acc.latEarlyDt += dt; }
+      if (t > WINDOW_SEC - EDGE_SEC) { acc.latLate += lat * dt; acc.latLateDt += dt; }
+      if (s.offTrack) acc.offDt += dt;
+      acc.speedSum += (s.speed || 0) * dt;
+      acc.targetSum += Math.max(1, s.target || 30) * dt;
+      acc.steerSum += Math.abs(s.steerTarget || 0) * dt;
+      if (lat > acc.absLatMax) acc.absLatMax = lat;
+      if (acc.dt >= WINDOW_SEC) finishWindow();
+    },
+
+    stats: function () {
+      return {
+        running: running, gen: gen, improved: improved,
+        score: +lastScore.toFixed(4),
+        bestScore: bestScore === -Infinity ? null : +bestScore.toFixed(4),
+        lastAction: lastAction, frames: totalFrames, seconds: +totalTime.toFixed(1),
+        trainerGen: trainerGen, trainerScore: trainerScore,
+        params: clone(params), best: clone(best),
+        history: history.slice(-MAX_HISTORY)
+      };
+    },
+    save: save
+  };
+})();
+
+RX7_AUTO_BOUNDS = {VMAX:[16,42], BRK:[1.5,9], cornerScale:[0.35,0.95], sgNum:[4,18], kLatBase:[0.02,0.18]};
+RX7_AUTO_REV = 3;
+var RX7_CORE_SRC = "/* ============================================================\n * RX7 ULTIMATE · 巡航控制 + 车辆动力学「纯函数核心」\n *\n * ★ 这是自学习模型的根基：游戏（tools/build.js 注入）与离线仿真器\n *   （tools/sim.js 用 vm 加载本文件）调用的是同一份源码，不存在两份\n *   实现漂移的风险。改这里 = 同时改了游戏和训练台。\n *\n * 约定：本文件内所有函数只依赖参数，不引用 IIFE 里的 car/ctrl/yawRate/\n * offTrack 等局部变量，也不依赖 DOM / THREE。工具函数通过 C 传入。\n *   C = { P, N, wrap, clamp, approach, projectTrack }\n *   st = { yawRate, offTrack, autoDrive }   —— 会被原地修改\n * ============================================================ */\n\nvar RX7_VEH = {\n  mass: 1240, g: 9.81, lf: 1.30, lr: 1.32, hcg: 0.46, Iz: 1950,\n  engine: 13200, brake: 9800, dragK: 0.42, roll: 150, maxSpeed: 78\n};\n\nfunction rx7TireForce(alpha, load, mu, clamp) {\n  var B = 8.6, C = 1.42, cap = mu * load;\n  return clamp(cap * Math.sin(C * Math.atan(B * alpha)), -cap, cap);\n}\n\n/* ------------------------------------------------------------\n * 自动巡航控制器\n * 前瞻用赛道切线（而非指向前瞻点）+ 累积转角上限 → 避免发卡弯选到对面\n * 速度用刹车距离模型反推 → 提前减速，不靠滑行\n * ESC 失稳只切油刹车，绝不夺转向权反打\n * 掉头保护仅在车头严重偏离切线时温和介入\n * ------------------------------------------------------------ */\nfunction rx7AutoControl(car, ctrl, st, k, dt, AP, C) {\n  var P = C.P, N = C.N, wrap = C.wrap, clamp = C.clamp;\n  var proj0 = C.projectTrack(car.x, car.z, k);\n  var spd0 = car.speed, lat0 = proj0.lat;\n\n  var lookDist = clamp(AP.lookBase + spd0 * AP.lookScale, AP.lookMin, AP.lookMax);\n  var ti = k, walked = 0, turned = 0;\n  for (var w = 0; w < 60 && walked < lookDist && turned < AP.turnLimit; w++) {\n    var na = ti % N, nb = (ti + 1) % N;\n    var ta = Math.atan2(P[na].tx, P[na].tz), tb = Math.atan2(P[nb].tx, P[nb].tz);\n    turned += Math.abs(wrap(tb - ta));\n    walked += Math.hypot(P[nb].x - P[na].x, P[nb].z - P[na].z);\n    ti++;\n  }\n  ti %= N;\n  var tp = P[ti], tq = P[(ti + (AP.tanMix | 0)) % N];\n  var want = Math.atan2(tp.tx + tq.tx, tp.tz + tq.tz);\n  var headErr = wrap(want - car.yaw);\n\n  /* v² = v弯² + 2·a·d，扫描前方所有弯道取最严约束。\n     BRK 故意低估可用减速度，放大触发距离，避免只靠滑行减速。 */\n  var VMAX = AP.VMAX, BRK = AP.BRK, allowed = VMAX, dist = 0;\n  for (var q = 0; q < (AP.scanPoints | 0) && dist < AP.scanDist; q++) {\n    var qa = (k + q) % N;\n    if (q > 0) {\n      var pa = P[(qa - 1 + N) % N], pb = P[qa];\n      dist += Math.hypot(pb.x - pa.x, pb.z - pa.z);\n    }\n    var cornerV = P[qa].v * AP.cornerScale;\n    var vHere = Math.sqrt(cornerV * cornerV + 2 * BRK * dist);\n    if (vHere < allowed) allowed = vHere;\n  }\n  var target = Math.max(AP.targetMin, Math.min(VMAX, allowed));\n\n  /* 静止时 moveYaw 噪声大，必须按速度门限跳过甩尾判定，否则起点原地停车 */\n  var slip = 0, unstable = false;\n  if (spd0 > AP.slipSpeedGate) {\n    slip = wrap(car.yaw - car.moveYaw);\n    unstable = Math.abs(slip) > AP.slipThreshold;\n  }\n  var targetBrk = spd0 > target + AP.brkHyst ? 1 : 0;\n  var targetThr = spd0 < target - AP.thrHyst ? 1 : 0;\n  if (unstable) { targetBrk = 1; targetThr = 0; }\n\n  var sg = clamp(AP.sgNum / Math.max(spd0, 10), AP.sgMin, AP.sgMax);\n  var kLat = clamp(AP.kLatBase + spd0 * AP.kLatScale, AP.kLatMin, AP.kLatMax);\n  ctrl.steerTarget = clamp(-headErr * sg - lat0 * kLat, -1, 1);\n  ctrl.thrTarget = targetThr;\n  ctrl.brkTarget = targetBrk;\n  ctrl.handbrake = 0;\n\n  var tanYaw = Math.atan2(P[k].tx, P[k].tz), yawGap = wrap(tanYaw - car.yaw);\n  if (Math.abs(yawGap) > AP.yawGapThreshold) {\n    car.yaw += yawGap * Math.min(1, AP.yawGapGain * dt);\n    st.yawRate *= AP.yawGapDamp;\n  }\n  return {\n    lat: lat0, target: target, spd0: spd0, steerTarget: ctrl.steerTarget,\n    allowed: allowed, unstable: unstable, slip: slip,\n    sg: sg, look: lookDist, tpV: tp.v\n  };\n}\n\n/* ------------------------------------------------------------\n * 车辆动力学：动态自行车模型 + Pacejka 简化轮胎 + 载荷转移\n * 巡航时启用侧滑自适应横摆阻尼，压住甩尾正反馈（系数来自自学习模型）\n * ------------------------------------------------------------ */\nfunction rx7PhysicsStep(car, ctrl, st, dt, AP, C) {\n  var clamp = C.clamp, wrap = C.wrap, approach = C.approach;\n  var V = RX7_VEH, spd = car.speed;\n  /* 车辆损毁（与 UE 版逐条同规格）：st.dmg 为 0..100 的损伤百分比。\n     离线仿真器不传该字段时 d=0，训练/评分行为完全不变。 */\n  var _d = Math.max(0, Math.min(100, st.dmg || 0)) / 100;\n  /* ★ 1.1.1R1 爆胎效果：离线仿真器不传这些字段时全是中性值，训练口径不变 */\n  var _tireGrip = clamp(st.tireGrip || 1, 0.35, 1);\n  var _tireDragN = Math.max(0, st.tireDragN || 0);\n  var _tireVmax = clamp(st.tireVmaxScale || 1, 0.6, 1);\n  var _tirePull = st.tirePull || 0;\n  var _powerScale = 1 - 0.30 * _d;\n  var _gripScale = (1 - 0.15 * _d) * _tireGrip;\n  var _vmax = V.maxSpeed * (1 - 0.20 * _d) * _tireVmax;\n\n  var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)\n    ? 1.25 : (3.2 + Math.min(1.8, spd * 0.045));\n  ctrl.steer = approach(ctrl.steer, ctrl.steerTarget, sRate, dt);\n  ctrl.thr = approach(ctrl.thr, ctrl.thrTarget, ctrl.thrTarget > ctrl.thr ? 3.2 : 5.5, dt);\n  ctrl.brk = approach(ctrl.brk, ctrl.brkTarget, ctrl.brkTarget > ctrl.brk ? 6.0 : 8.0, dt);\n  var maxWheel = 0.38 / (1 + spd * 0.022);\n  var wheelAng = -ctrl.steer * maxWheel;\n\n  if (car.vx === undefined) { car.vx = spd; car.vy = 0; car.ax = 0; car.ay = 0; }\n  var vx = Math.max(0, car.vx), vy = car.vy || 0;\n  var sub = dt > 0.03 ? 2 : 1, h = dt / sub;\n  var adb = AP.yawDampBase, ath = AP.slipDampThreshold;\n  var adg = AP.yawDampGain, alim = AP.yawRateLimit;\n\n  for (var it = 0; it < sub; it++) {\n    var m = V.mass, g = V.g, lf = V.lf, lr = V.lr;\n    var baseMu = st.offTrack ? 0.52 : (ctrl.handbrake ? 0.88 : 1.12);\n    var totalN = m * g + V.dragK * 0.28 * vx * vx;\n    var Wf = totalN * lr / (lf + lr), Wr = totalN * lf / (lf + lr);\n    var dWlong = clamp(m * car.ax * V.hcg / (lf + lr), -0.42 * m * g, 0.42 * m * g);\n    Wf = clamp(Wf - dWlong, 700, m * g * 1.6);\n    Wr = clamp(Wr + dWlong, 700, m * g * 1.6);\n    var latLoad = clamp(Math.abs(car.ay) / g, 0, 1.25);\n    var mu = baseMu * (1 - 0.09 * latLoad) * _gripScale;\n    if (ctrl.handbrake) mu *= 0.66;\n\n    var safeV = Math.max(vx, 2.4);\n    /* 侧偏角符号反了会变成正反馈：越转越猛直到打转 */\n    var alphaF = wheelAng - Math.atan2(vy + lf * st.yawRate, safeV);\n    var alphaR = -Math.atan2(vy - lr * st.yawRate, safeV);\n    var FyF = rx7TireForce(alphaF, Wf, mu, clamp);\n    var FyR = rx7TireForce(alphaR, Wr, mu * (ctrl.handbrake ? 0.55 : 1), clamp);\n\n    var FxF = ctrl.thr * V.engine * _powerScale * (1 - Math.pow(clamp(vx / _vmax, 0, 1), 1.7));\n    var FxR = vx > 0.3 ? -ctrl.brk * V.brake : 0;\n    if (ctrl.handbrake) FxR -= 2400;\n    var cornerDrag = Math.min(2600, Math.abs(st.yawRate) * vx * 62);\n    var Fx = FxF + FxR - V.dragK * vx * vx - V.roll - cornerDrag - _tireDragN - (st.offTrack ? 1800 : 0);\n\n    var ax = Fx / m + vy * st.yawRate;\n    var ay = (FyF + FyR) / m - vx * st.yawRate;\n    vx = clamp(vx + ax * h, 0, _vmax);\n    vy += ay * h;\n    car.ax = ax; car.ay = ay;\n\n    st.yawRate += (lf * FyF - lr * FyR) / V.Iz * h;\n    if (st.autoDrive) {\n      var slipMag = Math.abs(wrap(car.yaw - car.moveYaw));\n      var yawDamp = slipMag > ath ? adb + (slipMag - ath) * adg : adb;\n      st.yawRate -= st.yawRate * yawDamp * h;\n      st.yawRate = clamp(st.yawRate, -alim, alim);\n    }\n    st.yawRate = clamp(st.yawRate, -2.9, 2.9);\n  }\n  /* 左右轮胎爆胎数量不等时的持续跑偏，方向与轮胎模块一致 */\n  st.yawRate = clamp(st.yawRate + _tirePull * dt, -2.9, 2.9);\n\n  car.yaw += st.yawRate * dt;\n  car.vx = vx; car.vy = vy;\n  var wvx = Math.sin(car.yaw) * vx + Math.cos(car.yaw) * vy;\n  var wvz = Math.cos(car.yaw) * vx - Math.sin(car.yaw) * vy;\n  var s = Math.hypot(wvx, wvz);\n  car.moveYaw = Math.atan2(wvx, wvz);\n  car.x += wvx * dt;\n  car.z += wvz * dt;\n  car.speed = s;\n  return wheelAng;\n}\n\n/* ============================================================\n * 仿真评估核心 —— exe 内置后台自学习器与 Node 训练台共用\n *\n * ★ 可步进设计：rx7SimCreate / rx7SimAdvance / rx7SimResult 把一次试跑\n *   拆成任意多的小片段。浏览器里按「每帧时间预算」推进，绝不卡住渲染；\n *   Node 训练台则一次性跑完。两者调用的是同一份控制/物理/评分源码。\n *\n * ★ 本段只依赖 Math 与基础语法（不碰 DOM/THREE/vm），因此在 Worker、\n *   主线程、Node vm context 三种环境里都能直接加载。\n * ============================================================ */\n\nvar RX7_SCENARIOS = [\n  { name: '起点起步',   idx: 0,    speed: 0,  seconds: 70, weight: 1.0 },\n  { name: 'idx160 高速', idx: 160, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx320 高速', idx: 320, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx480 高速', idx: 480, speed: 28, seconds: 12, weight: 1.1 },\n  { name: 'idx640 高速', idx: 640, speed: 28, seconds: 12, weight: 0.8 },\n  { name: 'idx720 高速', idx: 720, speed: 28, seconds: 12, weight: 1.0 },\n  { name: 'idx880 发卡', idx: 880, speed: 28, seconds: 14, weight: 1.5 },\n  { name: 'idx980 急弯', idx: 980, speed: 26, seconds: 14, weight: 1.5 },\n  { name: 'idx1100 高速', idx: 1100, speed: 30, seconds: 12, weight: 1.0 },\n  { name: 'idx1280 高速', idx: 1280, speed: 28, seconds: 14, weight: 1.3 },\n  { name: 'idx140 低速', idx: 140, speed: 12, seconds: 10, weight: 0.5 }\n];\n\nfunction rx7Wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }\nfunction rx7Clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }\nfunction rx7Approach(cur, target, rate, dt) {\n  var d = target - cur, step = rate * dt;\n  return Math.abs(d) <= step ? target : cur + (d > 0 ? step : -step);\n}\nfunction rx7ProjectTrack(x, z, k, P, N) {\n  var bestD = 1e18, bestLat = 0, bestK = k, bestT = 0;\n  for (var d = -2; d <= 1; d++) {\n    var a = (k + d + N) % N, b = (a + 1) % N, pa = P[a], pb = P[b];\n    var dx = pb.x - pa.x, dz = pb.z - pa.z, seg2 = dx * dx + dz * dz;\n    if (seg2 < 1e-6) continue;\n    var seg = Math.sqrt(seg2), t = rx7Clamp(((x - pa.x) * dx + (z - pa.z) * dz) / seg2, 0, 1);\n    var px = pa.x + dx * t, pz = pa.z + dz * t, ex = x - px, ez = z - pz, dd = ex * ex + ez * ez;\n    if (dd < bestD) {\n      bestD = dd;\n      bestLat = (x - px) * (-dz / seg) + (z - pz) * (dx / seg);\n      bestK = a; bestT = t;\n    }\n  }\n  return { lat: bestLat, k: bestK, t: bestT };\n}\nfunction rx7FindNearest(x, z, guess, P, N) {\n  var best = guess, bd = 1e18;\n  for (var d = -55; d <= 90; d++) {\n    var k = (guess + d + N * 2) % N, dx = P[k].x - x, dz = P[k].z - z, dd = dx * dx + dz * dz;\n    if (dd < bd) { bd = dd; best = k; }\n  }\n  if (bd > 200000) {\n    for (var j = 0; j < N; j++) {\n      var ax = P[j].x - x, az = P[j].z - z, ad = ax * ax + az * az;\n      if (ad < bd) { bd = ad; best = j; }\n    }\n  }\n  return best;\n}\n/* 构造仿真上下文：C 同时满足 rx7AutoControl / rx7PhysicsStep 的调用约定 */\nfunction rx7MakeSimContext(P, N) {\n  return {\n    P: P, N: N, wrap: rx7Wrap, clamp: rx7Clamp, approach: rx7Approach,\n    projectTrack: function (x, z, k) { return rx7ProjectTrack(x, z, k, P, N); },\n    findNearest: function (x, z, g) { return rx7FindNearest(x, z, g, P, N); }\n  };\n}\n\nfunction rx7SimCreate(AP, opt, C) {\n  opt = opt || {};\n  var idx = ((opt.idx || 0) % C.N + C.N) % C.N, p0 = C.P[idx];\n  var yaw0 = Math.atan2(p0.tx, p0.tz), dt = opt.dt || 1 / 60;\n  return {\n    AP: AP, C: C, dt: dt,\n    car: { x: p0.x, z: p0.z, yaw: yaw0, moveYaw: yaw0, speed: opt.speed || 0,\n      lastIdx: idx, vx: opt.speed || 0, vy: 0, ax: 0, ay: 0 },\n    ctrl: { steerTarget: 0, steer: 0, thrTarget: 0, thr: 0, brkTarget: 0, brk: 0, handbrake: 0 },\n    st: { yawRate: 0, offTrack: false, autoDrive: true },\n    total: Math.floor((opt.seconds || 60) / dt), i: 0,\n    reward: 0, maxLat: 0, offFrames: 0, speedSum: 0, steps: 0,\n    earlyExit: false, trace: [],\n    traceEvery: opt.trace ? Math.max(1, Math.round(0.2 / dt)) : 0\n  };\n}\n\n/* 推进最多 budgetSteps 个物理步；返回该工况是否已结束 */\nfunction rx7SimAdvance(s, budgetSteps) {\n  var C = s.C, n = Math.min(budgetSteps, s.total - s.i), done = false;\n  for (var q = 0; q < n; q++) {\n    var k = s.car.lastIdx;\n    rx7AutoControl(s.car, s.ctrl, s.st, k, s.dt, s.AP, C);\n    rx7PhysicsStep(s.car, s.ctrl, s.st, s.dt, s.AP, C);\n    s.car.lastIdx = C.findNearest(s.car.x, s.car.z, k);\n    var lat = C.projectTrack(s.car.x, s.car.z, s.car.lastIdx).lat;\n    s.st.offTrack = Math.abs(lat) > 6.6;\n    /* 固定权重：不读 AP.w*，否则模型会靠调高自己的奖励作弊 */\n    var latN = Math.abs(lat) / 6.6;\n    s.reward += (0.55 * Math.min(s.car.speed / 30, 1.2)\n      - 1.0 * Math.min(latN * latN, 2.56)\n      - 3.0 * (s.st.offTrack ? 1 : 0)\n      - 0.06 * Math.abs(s.ctrl.steerTarget)) * s.dt;\n    s.speedSum += s.car.speed; s.i++; s.steps++;\n    if (Math.abs(lat) > s.maxLat) s.maxLat = Math.abs(lat);\n    if (s.st.offTrack) s.offFrames++;\n    if (s.traceEvery && s.i % s.traceEvery === 0)\n      s.trace.push([+s.car.x.toFixed(1), +s.car.z.toFixed(1), +lat.toFixed(2)]);\n    /* 严重出界：提前终止并重罚，别把算力浪费在飞出去的轨迹上 */\n    if (Math.abs(lat) > 35) { s.reward -= 40; s.earlyExit = true; done = true; break; }\n  }\n  if (s.i >= s.total) done = true;\n  return done;\n}\nfunction rx7SimResult(s) {\n  return { score: s.reward / (s.steps * s.dt + 1e-9), total: s.reward,\n    maxLat: +s.maxLat.toFixed(2), offFrames: s.offFrames, offRatio: s.offFrames / s.steps,\n    avgSpeed: +(s.speedSum / s.steps).toFixed(2), steps: s.steps,\n    earlyExit: s.earlyExit, trace: s.trace };\n}\nfunction rx7RunEpisode(AP, opt, C) {\n  var s = rx7SimCreate(AP, opt, C);\n  rx7SimAdvance(s, s.total + 1);\n  return rx7SimResult(s);\n}\n\n/* 适应度聚合：速度与贴中线给正分，脱轨/大偏差/提前终止重罚 */\nfunction rx7Aggregate(rows) {\n  var fitness = 0, penalty = 0, totalOff = 0, worstLat = 0;\n  for (var i = 0; i < rows.length; i++) {\n    var r = rows[i], sc = RX7_SCENARIOS[i];\n    fitness += sc.weight * r.score;\n    penalty += 60 * Math.max(0, r.offRatio - 0.04);\n    penalty += 8 * Math.max(0, r.maxLat - 8);\n    if (r.earlyExit) penalty += 25;\n    totalOff += r.offRatio;\n    if (r.maxLat > worstLat) worstLat = r.maxLat;\n  }\n  return { fitness: +(fitness - penalty).toFixed(4), raw: +fitness.toFixed(4),\n    penalty: +penalty.toFixed(3), offSum: +totalOff.toFixed(3),\n    worstLat: +worstLat.toFixed(2), rows: rows };\n}\nfunction rx7Evaluate(AP, detail, C) {\n  var rows = [], i, r;\n  for (i = 0; i < RX7_SCENARIOS.length; i++) {\n    r = rx7RunEpisode(AP, RX7_SCENARIOS[i], C);\n    rows.push({ name: RX7_SCENARIOS[i].name, score: +r.score.toFixed(3),\n      maxLat: r.maxLat, offRatio: +r.offRatio.toFixed(3),\n      avgSpeed: r.avgSpeed, earlyExit: r.earlyExit });\n  }\n  var a = rx7Aggregate(rows);\n  return detail ? a : a.fitness;\n}\n";
+var RX7_WORKER_SRC = "/* ============================================================\n * RX7 ULTIMATE · exe 内置自学习引擎「狂飙」\n *\n * ★ 这是真正\"装在同一个 exe 里\"的学习器：用户打开游戏正常玩，\n *   引擎就在后台自己重跑 11 组工况、自己验证、自己进化参数。\n *   不需要外部 Node 服务、不需要打开训练台网页、不需要联网。\n *\n * 「狂飙」= 激进进化策略，相对旧版 (1+4)-ES 全面加码：\n *   · μ=3 精英父代池（旧版只有 1 个父代）\n *   · λ=8 候选/代（旧版 4）\n *   · 均匀 + 混合交叉重组（旧版纯变异）\n *   · 18% 随机移民：直接从全边界随机撒个体，防种群早熟\n *   · 每 10 代「暴走世代」：σ×2.5、扰动参数数翻三倍\n *   · Metropolis 概率接纳略差解进池尾，温度逐代衰减\n *   · σ 从 0.28 起、0.997 慢退火、下限 0.05（旧版 0.06→0.015）\n *   · 历史最优永不丢失，刷新即回注到当前驾驶\n *\n * 运行环境两种（同一份源码，由 auto-trainer.js 选择）：\n *   A. Web Worker：独立线程全速跑，完全不占渲染帧\n *   B. 主线程降级：每帧只给 3~4ms 预算分片推进\n *\n * 关键：step(budgetMs) 可中断，仿真拆成 rx7SimCreate/Advance/Result\n * 逐段推进，随时可停，因此绝不会造成掉帧或界面卡死。\n * ============================================================ */\n\nvar RX7Engine = (function () {\n  var ALGO_NAME = '狂飙';\n  var ALGO_FULL = '狂飙 · 激进进化策略';\n  var LAM = 8;                   // 每代候选数\n  var MU = 3;                    // 精英父代池规模\n  var CHUNK = 240;               // 每次推进的物理步数（约 3ms）\n  var MAX_HISTORY = 200;\n  var SIGMA0 = 0.28;             // 初始扰动强度\n  var SIGMA_MIN = 0.05;          // 退火下限（长期保持探索）\n  var ANNEAL = 0.997;            // 慢退火\n  var IMMIGRANT_RATE = 0.18;     // 随机移民概率\n  var RAMPAGE_EVERY = 10;        // 每几代一次暴走世代\n  var RAMPAGE_SIGMA = 2.5;       // 暴走世代 σ 放大\n  var METROPOLIS_DECAY = 0.996;  // 接纳差解的温度衰减\n  var now = (typeof performance !== 'undefined' && performance.now)\n    ? function () { return performance.now(); }\n    : function () { return Date.now(); };\n\n  var E = {\n    ready: false, C: null, bounds: null, keys: [], base: null,\n    gen: 0, evals: 0, improved: 0, sigma: SIGMA0,\n    parents: [],                // [{p:参数, f:得分}] 精英父代池\n    parent: null, parentScore: -Infinity,\n    best: null, bestScore: -Infinity,\n    pool: [], poolIdx: 0, genBest: null, baselineDone: false,\n    cur: null, justImproved: false, history: [], lastAction: '初始化',\n    immigrants: 0, rampage: false\n  };\n\n  function clone(o) { var r = {}, k; for (k in o) if (o.hasOwnProperty(k)) r[k] = o[k]; return r; }\n  function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }\n  function gauss() {\n    var u = 0, v = 0;\n    while (!u) u = Math.random();\n    while (!v) v = Math.random();\n    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);\n  }\n  function tempNow() { return Math.max(0.05, Math.pow(METROPOLIS_DECAY, E.gen)); }\n  function sigmaNow() {\n    return Math.max(SIGMA_MIN, E.sigma * Math.pow(ANNEAL, E.gen)) *\n      (E.rampage ? RAMPAGE_SIGMA : 1);\n  }\n\n  /* 随机移民：在全部边界内均匀撒一个全新个体，w* 权重保持出厂值 */\n  function randomIndividual() {\n    var c = clone(E.base), i, k, b;\n    for (i = 0; i < E.keys.length; i++) {\n      k = E.keys[i]; b = E.bounds[k];\n      c[k] = b[0] + Math.random() * (b[1] - b[0]);\n      if (k === 'scanPoints' || k === 'tanMix') c[k] = Math.round(c[k]);\n    }\n    return c;\n  }\n\n  /* 混合交叉：一半基因二选一，一半基因在两父代之间外推（BLX-α 风格） */\n  function crossover(a, b) {\n    var c = clone(a), i, k, lo, hi, span;\n    for (i = 0; i < E.keys.length; i++) {\n      k = E.keys[i];\n      if (Math.random() < 0.5) {\n        c[k] = Math.random() < 0.5 ? a[k] : b[k];\n      } else {\n        lo = Math.min(a[k], b[k]); hi = Math.max(a[k], b[k]); span = hi - lo;\n        c[k] = clampNum(lo - 0.25 * span + Math.random() * 1.5 * span,\n          E.bounds[k][0], E.bounds[k][1]);\n      }\n      if (k === 'scanPoints' || k === 'tanMix') c[k] = Math.round(c[k]);\n    }\n    return c;\n  }\n\n  function mutate(p, sg, nForce) {\n    var c = clone(p), n = nForce || (1 + Math.floor(Math.random() * 4)), i;\n    for (i = 0; i < n; i++) {\n      var k = E.keys[Math.floor(Math.random() * E.keys.length)], b = E.bounds[k], span = b[1] - b[0];\n      c[k] = clampNum(c[k] + gauss() * sg * span, b[0], b[1]);\n      if (k === 'scanPoints' || k === 'tanMix') c[k] = Math.round(c[k]);\n    }\n    return c;\n  }\n\n  function makePool() {\n    E.rampage = (E.gen > 0 && E.gen % RAMPAGE_EVERY === 0);\n    var a = [], sg = sigmaNow(), i;\n    if (E.rampage) E.lastAction = '第 ' + E.gen + ' 代：暴走世代 · σ 放大 ' + RAMPAGE_SIGMA + ' 倍';\n    for (i = 0; i < LAM; i++) {\n      if (Math.random() < IMMIGRANT_RATE) {\n        a.push(randomIndividual()); E.immigrants++;\n        continue;\n      }\n      var p1 = E.parents[Math.floor(Math.random() * E.parents.length)];\n      var p2 = E.parents[Math.floor(Math.random() * E.parents.length)];\n      a.push(mutate(crossover(p1.p, p2.p), sg,\n        E.rampage ? (6 + Math.floor(Math.random() * 5)) : 0));\n    }\n    return a;\n  }\n\n  function newCandidate(p) { return { params: p, scen: 0, rows: [], sim: null }; }\n\n  function finishCandidate(f) {\n    E.evals++;\n    if (!E.baselineDone) {\n      E.baselineDone = true;\n      E.parentScore = f;\n      if (f > E.bestScore) { E.bestScore = f; E.best = clone(E.parent); E.justImproved = true; }\n      E.parents = [{ p: clone(E.parent), f: f }];\n      E.lastAction = '当前参数复验完成 → 狂飙算法开始后台进化（每代 ' + LAM + ' 个候选）';\n      E.pool = makePool(); E.poolIdx = 0; E.genBest = { f: -Infinity, p: null };\n      E.cur = newCandidate(E.pool[0]);\n      return;\n    }\n    if (f > E.genBest.f) { E.genBest.f = f; E.genBest.p = clone(E.cur.params); }\n    E.poolIdx++;\n    if (E.poolIdx < E.pool.length) { E.cur = newCandidate(E.pool[E.poolIdx]); return; }\n\n    /* ---- 一代结束：精英池 + Metropolis 接纳，历史最优永不丢失 ---- */\n    var oldParentScore = E.parentScore;\n    E.gen++;\n    if (E.genBest.f > oldParentScore) {\n      E.improved++;\n      E.lastAction = '第 ' + E.gen + ' 代：父代提升 → ' + E.genBest.f.toFixed(3);\n    }\n    if (E.genBest.f > E.bestScore) {\n      E.bestScore = E.genBest.f; E.best = clone(E.genBest.p); E.justImproved = true;\n      E.lastAction = '第 ' + E.gen + ' 代：刷新历史最优 → ' + E.genBest.f.toFixed(3) + '（已应用）';\n    }\n\n    var merged = E.parents.slice();\n    merged.push({ p: clone(E.genBest.p), f: E.genBest.f });\n    if (E.best) merged.push({ p: clone(E.best), f: E.bestScore });\n    merged.sort(function (x, y) { return y.f - x.f; });\n    /* 近似同分解去重，保住池子的多样性 */\n    var uniq = [], u, j, dup;\n    for (u = 0; u < merged.length && uniq.length < MU + 3; u++) {\n      dup = false;\n      for (j = 0; j < uniq.length; j++)\n        if (Math.abs(merged[u].f - uniq[j].f) < 1e-6) { dup = true; break; }\n      if (!dup) uniq.push(merged[u]);\n    }\n    E.parents = uniq.slice(0, MU);\n    /* 温度高时故意把略差解塞进池尾，防止整池收敛到一个局部最优 */\n    if (uniq.length > MU && Math.random() < tempNow() * 0.4) {\n      var idx = MU + Math.floor(Math.random() * Math.min(3, uniq.length - MU));\n      if (uniq[idx]) E.parents[MU - 1] = { p: clone(uniq[idx].p), f: uniq[idx].f };\n    }\n    E.parent = clone(E.parents[0].p);\n    E.parentScore = E.parents[0].f;\n\n    E.history.push({ gen: E.gen, best: +E.bestScore.toFixed(3), cur: +E.parentScore.toFixed(3) });\n    if (E.history.length > MAX_HISTORY) E.history.shift();\n    E.pool = makePool(); E.poolIdx = 0; E.genBest = { f: -Infinity, p: null };\n    E.cur = newCandidate(E.pool[0]);\n  }\n\n  function snapshot() {\n    return {\n      ready: E.ready,\n      algo: ALGO_NAME, algoFull: ALGO_FULL, lam: LAM, mu: MU,\n      immigrants: E.immigrants, rampage: E.rampage, temp: +tempNow().toFixed(3),\n      gen: E.gen, evals: E.evals, improved: E.improved,\n      sigma: +sigmaNow().toFixed(4),\n      bestScore: isFinite(E.bestScore) ? +E.bestScore.toFixed(4) : null,\n      curScore: isFinite(E.parentScore) ? +E.parentScore.toFixed(4) : null,\n      bestParams: E.best ? clone(E.best) : null,\n      parentParams: E.parent ? clone(E.parent) : null,\n      justImproved: E.justImproved,\n      lastAction: E.lastAction,\n      history: E.history.slice(-MAX_HISTORY)\n    };\n  }\n\n  var api = {\n    /* msg: { P:[{x,z,tx,tz,v,s,h}...], bounds, base, start:{params,best,gen,sigma,bestScore,algo} } */\n    init: function (msg) {\n      E.C = rx7MakeSimContext(msg.P, msg.P.length);\n      E.bounds = msg.bounds; E.base = msg.base;\n      E.keys = [];\n      for (var k in E.bounds)\n        if (E.bounds.hasOwnProperty(k) && !/^w[A-Z]/.test(k)) E.keys.push(k);\n      var st = msg.start || {};\n      E.parent = clone(st.params && st.params.VMAX ? st.params : msg.base);\n      E.best = clone(st.best && st.best.VMAX ? st.best : E.parent);\n      E.gen = st.gen || 0;\n      /* 旧算法存档的 σ 很小，直接沿用会让「狂飙」一启动就退化成保守搜索 */\n      E.sigma = (st.algo === ALGO_NAME && typeof st.sigma === 'number' && isFinite(st.sigma))\n        ? st.sigma : SIGMA0;\n      E.bestScore = (typeof st.bestScore === 'number' && isFinite(st.bestScore))\n        ? st.bestScore : -Infinity;\n      E.parentScore = -Infinity;\n      E.parents = [];\n      E.immigrants = 0; E.rampage = false;\n      E.pool = [clone(E.parent)]; E.poolIdx = 0;\n      E.genBest = { f: -Infinity, p: null }; E.baselineDone = false;\n      E.justImproved = false; E.history = [];\n      E.cur = newCandidate(E.pool[0]);\n      E.ready = true;\n      E.lastAction = '狂飙算法已启动 · 正在复验当前参数（后台运行，不影响游戏）';\n      return snapshot();\n    },\n\n    /* 推进最多 budgetMs 毫秒的仿真；返回状态快照。可随时中断、随时继续。 */\n    step: function (budgetMs) {\n      if (!E.ready) return snapshot();\n      var t0 = now(), guard = 0;\n      while (now() - t0 < budgetMs && guard++ < 4000) {\n        if (!E.cur.sim) {\n          E.cur.sim = rx7SimCreate(E.cur.params, RX7_SCENARIOS[E.cur.scen], E.C);\n        }\n        var done = rx7SimAdvance(E.cur.sim, CHUNK);\n        if (!done) continue;\n        var r = rx7SimResult(E.cur.sim);\n        E.cur.rows.push({ name: RX7_SCENARIOS[E.cur.scen].name,\n          score: +r.score.toFixed(3), maxLat: r.maxLat,\n          offRatio: +r.offRatio.toFixed(3), avgSpeed: r.avgSpeed,\n          earlyExit: r.earlyExit });\n        E.cur.sim = null; E.cur.scen++;\n        if (E.cur.scen < RX7_SCENARIOS.length) continue;\n        /* 11 组工况全部跑完 → 用共用的适应度公式结算这个候选 */\n        var agg = rx7Aggregate(E.cur.rows);\n        finishCandidate(agg.fitness);\n      }\n      var out = snapshot();\n      E.justImproved = false;   /* 交给主线程消费一次即可 */\n      return out;\n    },\n    snapshot: snapshot,\n    isReady: function () { return E.ready; }\n  };\n  return api;\n})();\n\n/* Worker 环境才挂消息适配；主线程降级时用 new Function(...) 取 RX7Engine，\n   这里不会覆盖 window.onmessage，也不会污染游戏全局。 */\nif (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' &&\n    self instanceof WorkerGlobalScope) {\n  self.onmessage = function (e) {\n    var m = e.data || {};\n    if (m.type === 'init') {\n      self.postMessage({ type: 'ready', state: RX7Engine.init(m) });\n    } else if (m.type === 'step') {\n      self.postMessage({ type: 'state', state: RX7Engine.step(m.budget || 45) });\n    } else if (m.type === 'snapshot') {\n      self.postMessage({ type: 'state', state: RX7Engine.snapshot() });\n    }\n  };\n}\n";
+/* ============================================================
+ * RX7 ULTIMATE · exe 内置后台自学习调度器（主线程侧）
+ *
+ * 用户打开游戏即在后台自动运行，无需任何外部服务 / 网页 / 联网：
+ *   1. 用游戏内真实赛道 P 构造仿真上下文（训练的就是玩家实际跑的赛道）
+ *   2. 优先把 auto-core.js + auto-trainer-worker.js 塞进 Blob Web Worker，
+ *      独立线程跑，完全不占渲染帧；Worker 不可用则自动降级为每帧 2.5ms 分片
+ *   3. 每次引擎刷新历史最优 → RX7Auto.ingestBest() 立刻应用到当前驾驶，
+ *      并把进化状态存进 localStorage，下次打开 exe 接着学（代数不重置）
+ *
+ * 与在线自适应（RX7Auto.observe）分工：
+ *   - 在线自适应：用玩家真实驾驶数据做实时小步微调 / 学坏回滚
+ *   - 本引擎：在后台重跑标准化工况做严谨 A/B 验证与参数进化
+ *   两者共用同一组参数，最优解由本引擎注入，量纲冲突由 ingestBest 隔离。
+ * ============================================================ */
+
+var RX7Trainer = (function () {
+  var KEY = 'rx7_trainer_v1';
+  var $mode = 'idle', running = false, startedAt = 0, applied = 0;
+  var engine = null, worker = null, busy = false, timer = null, rafId = 0;
+  var state = null, lastError = '';
+
+  function rev() { return (typeof RX7_AUTO_REV !== 'undefined') ? RX7_AUTO_REV : 1; }
+  function clone(o) { var r = {}, k; for (k in o) if (o.hasOwnProperty(k)) r[k] = o[k]; return r; }
+
+  var ALGO = '狂飙';
+  function loadState() {
+    try {
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!o || o.v !== 1 || o.rev !== rev()) return null;
+      /* 换算法后，旧存档里的小 σ 会让「狂飙」一启动就退化成保守搜索：
+         保留已学到的参数 / 代数，只把 σ 清空让引擎按激进初值重启。 */
+      if (o.algo !== ALGO) o.sigma = null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function saveState(s) {
+    if (!s) return;
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        v: 1, rev: rev(), algo: ALGO,
+        params: s.parentParams, best: s.bestParams,
+        gen: s.gen, sigma: s.sigma, bestScore: s.bestScore,
+        evals: s.evals, improved: s.improved, savedAt: Date.now()
+      }));
+    } catch (e) {}
+  }
+
+  function trackPoints() {
+    var raw = window.__rx7track;
+    if (!raw || !raw.P || !raw.P.length) throw new Error('赛道数据未就绪');
+    var out = [], i, a;
+    for (i = 0; i < raw.P.length; i++) {
+      a = raw.P[i];
+      out.push({ x: a[0], z: a[1], tx: a[2], tz: a[3], v: a[4], s: a[5], h: 0 });
+    }
+    return out;
+  }
+
+  function handleState(s) {
+    if (!s) return;
+    state = s;
+    if (s.justImproved && s.bestParams) {
+      /* 玩家在算法选择器里手动锁定某套算法时，后台仍继续训练与验证，
+         但不把新解热注入覆盖玩家选中的参数（切回「自动」后立即恢复）。 */
+      var canApply = !(typeof RX7Auto !== 'undefined' && RX7Auto.isAutoMode &&
+        !RX7Auto.isAutoMode());
+      if (canApply && typeof RX7Auto !== 'undefined' && RX7Auto.ingestBest)
+        RX7Auto.ingestBest(s.bestParams, { gen: s.gen, score: s.bestScore });
+      if (canApply) applied++; else state.lastAction = '后台新解已验证并暂存 · 当前算法被手动锁定';
+      saveState(s);
+    } else if (s.evals > 0 && s.evals % 12 === 0) {
+      saveState(s);
+    }
+  }
+
+  function makeEngineFallback() {
+    /* 同一份源码在主线程里跑，按帧预算分片，绝不卡住渲染 */
+    var f = new Function(RX7_CORE_SRC + '\n' + RX7_WORKER_SRC + '\n; return RX7Engine;');
+    engine = f();
+    $mode = 'fallback';
+    var tick = function () {
+      if (!running) return;
+      /* UE CEF 里由 RX7Bridge.push() 统一驱动 pump；这里再跑 rAF 就是
+         双重推进，白白吃 CPU。独立浏览器才用 rAF 兜底。 */
+      if (window.RX7_UE_DRIVEN) return;
+      if (engine && engine.isReady()) handleState(engine.step(2.5));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function initEngine() {
+    var P = trackPoints();
+    var saved = loadState();
+    var cur = (typeof RX7Auto !== 'undefined') ? RX7Auto.get() : null;
+    var msg = {
+      P: P,
+      bounds: clone(RX7_AUTO_BOUNDS),
+      base: clone(RX7_AUTO_DEFAULTS),
+      start: {
+        params: saved && saved.params ? saved.params : cur,
+        best: saved && saved.best ? saved.best : cur,
+        gen: saved ? saved.gen : 0,
+        sigma: saved ? saved.sigma : 0.28,
+        bestScore: saved ? saved.bestScore : null,
+        algo: saved ? (saved.algo || ALGO) : ALGO
+      }
+    };
+    /* 上次学到的最优参数一启动就生效 */
+    if (saved && saved.best && typeof RX7Auto !== 'undefined' && RX7Auto.ingestBest)
+      RX7Auto.ingestBest(saved.best, { gen: saved.gen || 0, score: saved.bestScore });
+
+    if ($mode === 'worker' && worker) {
+      worker.postMessage({ type: 'init', P: msg.P, bounds: msg.bounds,
+        base: msg.base, start: msg.start });
+      /* Worker 里自己会 post ready；主线程收到后开始定时驱动 */
+    } else if (engine) {
+      engine.init(msg);
+    }
+  }
+
+  /* ★ 12-03：把「推进一步」抽成可外部调用的 pump()。
+     UE CEF 里 setInterval 被严重节流（可降到 1 次/秒甚至停摆），
+     定时驱动不可靠 → 后台代数永远停在 0。改为由 RX7Bridge.push()
+     （C++ 每 0.1s 可靠调用）直接 pump，训练才能持续推进。 */
+  function pump() {
+    if (!running) return;
+    if (worker) {
+      if (busy) return;
+      busy = true;
+      /* 45ms/100ms 等于长期吃掉半个核心；UE 只要求「持续学习」，
+         不需要实时追帧。12ms 已够进化推进，CPU 直接降到约 1/4。 */
+      try { worker.postMessage({ type: 'step', budget: 12 }); }
+      catch (e) { busy = false; }
+    } else if (engine && engine.isReady()) {
+      handleState(engine.step(2.5));
+    }
+  }
+
+  function driveWorker() {
+    timer = setInterval(pump, 90);
+  }
+
+  function start() {
+    if (running) return stats();
+    running = true; startedAt = Date.now(); lastError = '';
+    try {
+      /* 强制降级开关：?aiworker=0 或 __rx7train.forceFallback()，用于验证兜底路径 */
+      var forceFallback = /[?&]aiworker=0/.test(location.search) || window.__rx7NoWorker === true;
+      if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' &&
+          typeof URL !== 'undefined' && URL.createObjectURL && !forceFallback &&
+          typeof RX7_CORE_SRC === 'string' && typeof RX7_WORKER_SRC === 'string') {
+        var blob = new Blob([RX7_CORE_SRC + '\n' + RX7_WORKER_SRC],
+          { type: 'application/javascript' });
+        var url = URL.createObjectURL(blob);
+        worker = new Worker(url);
+        $mode = 'worker';
+        worker.onmessage = function (e) {
+          var m = e.data || {};
+          if (m.type === 'ready') {
+            handleState(m.state);
+            driveWorker();
+          } else if (m.type === 'state') {
+            busy = false;
+            handleState(m.state);
+          }
+        };
+        worker.onerror = function (ev) {
+          /* Worker 起不来 / 被 CSP 拦 → 无缝切到主线程分片，不让学习中断 */
+          lastError = 'Worker 不可用，已切换主线程分片：' + (ev.message || 'unknown');
+          try { worker.terminate(); } catch (e2) {}
+          worker = null; busy = false;
+          if (timer) { clearInterval(timer); timer = null; }
+          makeEngineFallback();
+          initEngine();
+        };
+        initEngine();
+      } else {
+        makeEngineFallback();
+        initEngine();
+      }
+    } catch (e) {
+      lastError = '初始化降级：' + (e.message || e);
+      try { if (worker) worker.terminate(); } catch (e2) {}
+      worker = null;
+      makeEngineFallback();
+      initEngine();
+    }
+    return stats();
+  }
+
+  function stop() {
+    running = false;
+    if (timer) { clearInterval(timer); timer = null; }
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (worker) { try { worker.terminate(); } catch (e) {} worker = null; }
+    busy = false;
+    if (state) saveState(state);
+    return stats();
+  }
+
+  function stats() {
+    return {
+      mode: $mode, running: running, applied: applied,
+      algo: state ? state.algo : ALGO,
+      algoFull: state ? state.algoFull : '狂飙 · 激进进化策略',
+      lam: state ? state.lam : 8, mu: state ? state.mu : 3,
+      immigrants: state ? state.immigrants : 0,
+      rampage: state ? state.rampage : false,
+      gen: state ? state.gen : 0, evals: state ? state.evals : 0,
+      improved: state ? state.improved : 0,
+      sigma: state ? state.sigma : null,
+      bestScore: state ? state.bestScore : null,
+      curScore: state ? state.curScore : null,
+      lastAction: state ? state.lastAction : '未启动',
+      history: state ? state.history : [],
+      seconds: running ? Math.round((Date.now() - startedAt) / 1000) : 0,
+      error: lastError
+    };
+  }
+
+  return {
+    start: start,
+    stop: stop,
+    stats: stats,
+    pump: pump,
+    getState: function () { return state; },
+    /* 测试 / 省电用：关掉后台学习 */
+    forceFallback: function () { window.__rx7NoWorker = true; },
+    reset: function () {
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      return stats();
+    }
+  };
+})();
+
+/* ============================================================
+ * RX7 ULTIMATE · UE CEF 联机客户端
+ *
+ * 外部协议与 HTML 原版 src/network.js 完全同源：
+ *   join / welcome / peer-join / peer-left / chat / ping / pong
+ *   relay -> { t:'state', x,z,y,yaw,speed,steer,seq,ts }
+ * 跨协议由 server/worker-compat.js 翻译成原版 MQTT 包，
+ * 因此 UE 车能同时被 HTML ULTIMATE 客户端和原版页面看到。
+ *
+ * 与 HTML 版不同的是：这里没有 THREE 场景，远端车位通过
+ * rx7cmd://netGhost:<id>,<x>,<z>,<y>,<ueYaw>,<speed> 交给 C++ 画 ghost 车。
+ * ============================================================ */
+var RX7UENet = (function () {
+  var WS = null, myId = '', connected = false;
+  var peers = {}, room = 'NORDSCHLEI', name = '', rtt = 0, lastPing = 0, seq = 0;
+  var URL = 'wss://freewebforlhd.us.ci/rx7ws';
+
+  /* HTML 原版赛道坐标 → UE 赛道坐标。由 rx7_source.html 内嵌 trackData 与
+     tools/track-data.json 逐点最小二乘拟合（1318 点最大误差 <1mm）：
+     单位是米→厘米，外加 1.054 倍缩放与平移；方向只差 90° 基准。
+     两份坐标都保留在各自真相源里，不要把它们混成一套。 */
+  var TS = 1.05416572070297, TX = -1195.0022863979264, TZ = 2981.4441792959606;
+  function htmlToUe(x, z, y) {
+    return { x: (x * TS + TX) * 100, z: (z * TS + TZ) * 100, y: (y || 0) * 100 };
+  }
+  function ueToHtml(x, y, z) {
+    return { x: (x / 100 - TX) / TS, z: (y / 100 - TZ) / TS, y: (z || 0) / 100 };
+  }
+  function htmlYawToUe(rad) { return 90 - (Number(rad) || 0) * 180 / Math.PI; }
+  function ueYawToHtml(deg) { return (90 - (Number(deg) || 0)) * Math.PI / 180; }
+
+  function cmd(c) { try { window.RX7Command && window.RX7Command(c); } catch (e) {} }
+  function send(o) { if (WS && WS.readyState === 1) WS.send(JSON.stringify(o)); }
+  function setStatus(s) { var e = document.getElementById('netStatus'); if (e) e.textContent = s; }
+  function refresh() {
+    var n = Object.keys(peers).length;
+    var e = document.getElementById('netPeers');
+    if (e) e.textContent = '在线 ' + (connected ? n + 1 : 0) + ' 人 · RTT ' +
+      (rtt || '--') + 'ms · ' + (connected ? '中继' : '离线');
+  }
+  function chatLine(text) {
+    var box = document.getElementById('netChat');
+    if (!box) return;
+    var d = document.createElement('div');
+    d.textContent = text;
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function handle(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome') {
+      myId = m.id || ''; connected = true;
+      (m.peers || []).forEach(function (q) { peers[q.id] = { name: q.name, legacy: !!q.legacy }; });
+      setStatus('已连接 · ' + myId + ' · 房间 ' + room);
+      refresh();
+      return;
+    }
+    if (m.t === 'peer-join') {
+      if (m.from && !peers[m.from]) {
+        peers[m.from] = { name: m.name || m.from, legacy: !!m.legacy };
+        chatLine((m.name || m.from) + ' 加入房间' + (m.legacy ? '（原版）' : ''));
+        refresh();
+      }
+      return;
+    }
+    if (m.t === 'peer-left') {
+      var id = m.from;
+      if (id && peers[id]) delete peers[id];
+      cmd('netClear:' + (id || ''));
+      refresh();
+      return;
+    }
+    if (m.t === 'pong') {
+      rtt = Math.max(0, Math.round(Date.now() - Number(m.ts || Date.now())));
+      refresh();
+      return;
+    }
+    if (m.t === 'chat') {
+      chatLine((m.name || m.from || '玩家') + '：' + (m.text || ''));
+      return;
+    }
+    /* 原版 MQTT 客户端 Inbound 也走 relay：worker-compat 已统一成这个形状 */
+    if (m.t === 'relay') {
+      /* 房间中继可能把本地 relay 回传给自己；不过滤就会在自己的 RX7
+         底下生成一辆同位置幽灵车，看起来像「车下面还有一辆车」。 */
+      if (m.from && m.from === myId) return;
+      var d = m.data || {};
+      if (d.t === 'state' && m.from) {
+        peers[m.from] = peers[m.from] || { name: d.name || m.from };
+        peers[m.from].state = d;
+        /* HTML yaw 的 0 朝 +Z，UE yaw 的 0 朝 +X：UE = 90 - HTML。
+           坐标同样要从 HTML 赛道系换到 UE 赛道系，否则远车会出现在
+           地图另一头（两版赛道差 1.054 倍缩放 + 平移）。 */
+        var u = htmlToUe(d.x || 0, d.z || 0, d.y || 0);
+        var ueYaw = htmlYawToUe(d.yaw);
+        cmd('netGhost:' + [m.from, u.x.toFixed(1), u.z.toFixed(1), u.y.toFixed(1),
+          ueYaw.toFixed(2), d.speed || 0, d.dmg || 0, d.tb || 0, d.dp || 0].join(','));
+      } else if (d.t === 'chat') {
+        chatLine((d.name || m.from || '玩家') + '：' + (d.text || ''));
+      }
+      return;
+    }
+  }
+
+  /* C++ 每 0.1s 推一次 UE 厘米系车位（netX/netZ/netYaw 度），
+     这里反算回 HTML 原版赛道系再发 state，保证原版玩家看到车在正确位置。 */
+  function updateState(st) {
+    if (!connected || !st || st.netX === undefined) return;
+    var h = ueToHtml(st.netX, st.netZ, st.netY);
+    var d = {
+      t: 'state', name: name, x: h.x, z: h.z, y: h.y,
+      yaw: ueYawToHtml(st.netYaw), speed: st.netSpeed || 0, steer: st.netSteer || 0,
+      dmg: st.dmg || 0,
+      dp: st.dp || 0,
+      tb: st.tb || 0,
+      seq: ++seq, ts: Date.now()
+    };
+    Object.keys(peers).forEach(function (id) { send({ t: 'relay', to: id, data: d }); });
+  }
+
+  function connect(url, roomCode, nick) {
+    URL = (url || URL).trim();
+    room = (roomCode || room).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10) || 'NORDSCHLEI';
+    name = (nick || ('RX7-UE-' + Math.floor(Math.random() * 900 + 100))).slice(0, 20);
+    if (WS) { try { WS.close(); } catch (e) {} }
+    peers = {}; connected = false; rtt = 0;
+    cmd('netClear');
+    refresh();
+    setStatus('连接中 · ' + room);
+    try {
+      WS = new WebSocket(URL);
+    } catch (e) {
+      setStatus('服务器地址无效');
+      return;
+    }
+    WS.onopen = function () { send({ t: 'join', room: room, name: name }); };
+    WS.onmessage = function (e) {
+      var m; try { m = JSON.parse(e.data); } catch (err) { return; }
+      handle(m);
+    };
+    WS.onclose = function () {
+      connected = false; peers = {};
+      cmd('netClear');
+      setStatus('已断开'); refresh();
+    };
+    WS.onerror = function () { setStatus('连接失败 · 检查服务器地址'); };
+  }
+
+  function disconnect() {
+    send({ t: 'leave' });
+    if (WS) { try { WS.close(); } catch (e) {} }
+    WS = null; connected = false; peers = {};
+    cmd('netClear');
+    setStatus('已离开房间'); refresh();
+  }
+
+  function chat(text) {
+    var v = String(text || '').slice(0, 200);
+    if (!v) return;
+    send({ t: 'chat', text: v, name: name });
+    chatLine('我：' + v);
+  }
+
+  function status() {
+    return { connected: connected, id: myId, peers: Object.keys(peers).length,
+             rtt: rtt, relay: connected, room: room, name: name, url: URL };
+  }
+
+  return { connect: connect, disconnect: disconnect, updateState: updateState,
+           chat: chat, status: status };
+})();
+
+
+
+/* ===== UE WebBrowser 桥 ===== */
+var N = TRACK.length, P = [];
+for (var i = 0; i < N; i++) { P.push({x: TRACK[i][0], z: TRACK[i][1], v: TRACK[i][2]}); }
+/* 小地图用对象数组 P；后台自学习必须吃原版数组格式
+   [x, z, tx, tz, v, s]——RX7Trainer.trackPoints() 按 a[0]~a[5] 读，
+   传对象会把 x/z/tx/tz/v 全读成 undefined，适应度永远是 NaN。 */
+var TRAIN_P = [], RUN = 0;
+for (var i = 0; i < N; i++) {
+  var a = TRACK[(i - 1 + N) % N], b = TRACK[(i + 1) % N];
+  var tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+  TRAIN_P.push([TRACK[i][0], TRACK[i][1], tx / tl, tz / tl, TRACK[i][2], RUN]);
+  var nx = TRACK[(i + 1) % N];
+  RUN += Math.hypot(nx[0] - TRACK[i][0], nx[1] - TRACK[i][1]);
+  P[i].tx = tx / tl; P[i].tz = tz / tl;
+}
+window.__rx7track = {P: TRAIN_P, N: N, LAP: RUN};
+var mapBounds = (function () {
+  var a = 1e9, b = -1e9, c2 = 1e9, d = -1e9;
+  for (var i = 0; i < N; i++) {
+    a = Math.min(a, P[i].x); b = Math.max(b, P[i].x);
+    c2 = Math.min(c2, P[i].z); d = Math.max(d, P[i].z);
+  }
+  return {a: a, b: b, c: c2, d: d};
+})();
+var dctx = document.getElementById('dial').getContext('2d');
+var mctx = document.getElementById('minimap').getContext('2d');
+var car = {x: P[0].x, z: P[0].z};
+var state = {
+  speed: 0, rpm: 1000, gear: 0, lap: 0, best: 0, k: 0,
+  auto: false, learn: true, off: false,
+  gen: 0, imp: 0, score: 0, bestScore: 0, learnSec: 0,
+  bgGen: 0, bgEval: 0, bgBest: 0, bgApplied: 0, bgAlgo: '狂飙 · 激进进化策略',
+  bgMode: '—', bgAction: '启动中…',
+  params: {}, peers: 0, rtt: 0, relay: false, connected: false,
+  status: '未连接',
+  view: 0, car: 'FC', time: '正午', sound: true,
+  dmg: 0,
+  /* 部件级车损位掩码：bit0=前杠 bit1=后杠 bit2=左前翼子板 bit3=右前翼子板
+     bit4=左后翼子板 bit5=右后翼子板；与 HTML 的 RX7Damage.parts 同口径。 */
+  dp: 0,
+  /* 1.1.1R1 四轮胎压：C++ 每 0.1s 推 tFL/tFR/tRL/tRR 与 tb 爆胎位掩码 */
+  tFL: 100, tFR: 100, tRL: 100, tRR: 100, tb: 0
+};
+var VIEW_NAME = ['追尾视角', '车头视角', '电影视角'];
+function $(id) { return document.getElementById(id); }
+function setText(id, v) { var e = $(id); if (e) e.textContent = v; }
+function setHTML(id, v) { var e = $(id); if (e) e.innerHTML = v; }
+
+window.RX7Bridge = {
+  push: function (st) {
+    if (!st) return;
+    /* ★ 12-03 UE 自学习修复：CEF 的 setInterval 被严重节流，训练推进和
+       面板刷新原来都挂在定时器上，结果 gen/evals 永远停在 0。
+       C++ 每 0.1s 可靠调用本函数，这里顺带驱动一次训练器。 */
+    window.RX7_UE_DRIVEN = true;
+    for (var k in st) if (st.hasOwnProperty(k)) state[k] = st[k];
+    /* ★ 12-03 方向盘自动回正：UE 每 0.1s 推真实转向输入（state.steer），
+       虚拟方向盘据此旋转；松开 A/D 后 Chaos 转向归零，这里自然回到正位。
+       旧版 wheelFace 只有 DOM/CSS、没有 JS 驱动，所以永远停在歪的角度。 */
+    var wf = document.getElementById('wheelFace');
+    if (wf && typeof st.steer === 'number') {
+      wf.style.transform = 'rotate(' + (st.steer * 125).toFixed(1) + 'deg)';
+    }
+    /* 每 0.1s 把 UE 真车位置翻译成原版 state 包发给房间内玩家 */
+    if (typeof RX7UENet !== 'undefined') RX7UENet.updateState(st);
+    if (typeof window.__rx7TrainerTick === 'function') window.__rx7TrainerTick();
+    render();
+  },
+  /* UE 侧按键后回写按钮文案 */
+  setAuto: function (on) { state.auto = !!on; setHTML('bAuto', '<b>P</b>自动巡航 ' + (on ? '开启' : '关闭')); },
+  setLearn: function (on) { state.learn = !!on; }
+};
+
+function render() {
+  var kmh = state.speed * 3.6;
+  var gear = state.gear;
+  setText('gear', gear === 0 ? 'N' : String(gear));
+  setText('rpmNum', String(Math.round(state.rpm)));
+  var rf = $('rpmFill'); if (rf) rf.style.width = Math.max(3, Math.min(100, state.rpm / 8500 * 100)) + '%';
+  setText('lapTime', fmt(state.lap));
+  setText('bestTime', fmt(state.best));
+  var sNow = (state.k >= 0 && P[state.k]) ? (state.k / N) * 20832 : 0;
+  setText('secName', sectorName(sNow));
+  setText('secKm', (sNow / 1000).toFixed(1) + ' 公里 / 20.8 公里');
+  var off = $('offroad'); if (off) off.classList.toggle('on', !!state.off && state.speed > 2);
+  /* 车辆损毁 HUD：与 HTML 版同一组 DOM id / 同一口径 */
+  var df = $('dmgFill'); if (df) df.style.width = Math.max(0, Math.min(100, state.dmg || 0)) + '%';
+  var dn = $('dmgNum'); if (dn) dn.textContent = Math.round(state.dmg || 0) + '%';
+  var dw = $('dmgWrap'); if (dw) dw.classList.toggle('warn', (state.dmg || 0) >= 50);
+  /* 1.1.1R1 四轮胎压 HUD：与 HTML 版同一组 DOM id / 同一爆胎位掩码 */
+  var TIRE_IDS = ['tFL', 'tFR', 'tRL', 'tRR'];
+  var TIRE_BITS = [1, 2, 4, 8];
+  var TIRE_CN = ['左前', '右前', '左后', '右后'];
+  var TIRE_VALS = {FL: 100, FR: 100, RL: 100, RR: 100};
+  for (var ti = 0; ti < 4; ti++) {
+    var tp = $(TIRE_IDS[ti]);
+    var tv = Math.max(0, Math.min(100, Number(state[TIRE_IDS[ti]] || 0)));
+    TIRE_VALS[TIRE_IDS[ti]] = tv;
+    if (!tp) continue;
+    var blown = ((state.tb || 0) & TIRE_BITS[ti]) !== 0;
+    tp.textContent = blown ? (TIRE_CN[ti] + '爆') : (TIRE_CN[ti] + ' ' + Math.round(tv) + '%');
+    tp.title = TIRE_CN[ti] + '轮胎完整度 ' + Math.round(tv) + '%' + (blown ? '（已爆胎）' : '');
+    tp.className = 'tp' + (blown ? ' blown' : (tv < 35 ? ' warn' : ''));
+  }
+  /* 部件级车损 / 爆胎 / 操控下降：数值由 C++ 推，中文文案与 HTML 共用 feedback.js */
+  if (typeof RX7Feedback !== 'undefined') {
+    setText('dmgPart', RX7Feedback.partText(state.dp || 0, state.dmg || 0));
+    setText('tireMsg', RX7Feedback.tireText(state.tb || 0, TIRE_VALS));
+    setText('handling', RX7Feedback.handlingText(state.dmg || 0, state.tb || 0, TIRE_VALS));
+    var tm = $('tireMsg');
+    if (tm) tm.className = (state.tb || 0) ? 'blown' : 'ok';
+    var hw = $('handling');
+    if (hw) hw.className = ((state.dmg || 0) > 0 || (state.tb || 0)) ? 'warn' : 'ok';
+  }
+  /* 工具按钮文案跟随 UE 真实状态，否则点完按钮看着像没反应 */
+  setHTML('bAuto', '<b>P</b>自动巡航 ' + (state.auto ? '开启' : '关闭'));
+  setHTML('bView', '<b>C</b>视角 ' + (VIEW_NAME[state.view | 0] || '追尾视角'));
+  setHTML('bCar', '<b>G</b>车型 ' + (state.car || '旋七'));
+  setHTML('bTime', '<b>T</b>光照 ' + (state.time || '正午'));
+  setHTML('bSound', '<b>M</b>引擎声 ' + (state.sound ? '开启' : '关闭'));
+  drawDial(kmh, state.rpm);
+  drawMap(state.k);
+
+  /* 自学习面板 */
+  setText('aiRun', state.learn ? '运行中' : '已暂停');
+  var dot = $('aiDot'); if (dot) dot.classList.toggle('on', !!state.learn);
+  setText('aiGen', String(state.gen));
+  setText('aiImp', String(state.imp));
+  setText('aiScore', Number(state.score || 0).toFixed(3));
+  setText('aiBest', Number(state.bestScore || 0).toFixed(3));
+  setText('aiTime', String(Math.round(state.learnSec || 0)));
+  setText('aiBgGen', String(state.bgGen || 0));
+  setText('aiBgEval', String(state.bgEval || 0));
+  setText('aiBgBest', Number(state.bgBest || 0).toFixed(2));
+  setText('aiBgApplied', String(state.bgApplied || 0));
+  setText('aiBgAlgo', state.bgAlgo || '狂飙 · 激进进化策略');
+  setText('aiBgMode', state.bgMode || '—');
+  setText('aiBgAction', state.bgAction || '启动中…');
+
+  /* 联机面板：CEF 客户端才是真实连接源，UE 推送只负责本地车位 */
+  if (typeof RX7UENet !== 'undefined') {
+    var ns = RX7UENet.status();
+    setText('netStatus', ns.connected ? ('已连接 · ' + (ns.id || '') + ' · 房间 ' + ns.room) :
+      (state.status || '未连接'));
+    setText('netPeers', '在线 ' + (ns.connected ? ns.peers + 1 : 0) + ' 人 · RTT ' +
+      (ns.rtt || '--') + 'ms · ' + (ns.connected ? '中继' : '离线'));
+  } else {
+    setText('netStatus', state.status || (state.connected ? '已连接' : '未连接'));
+    setText('netPeers', '在线 ' + ((state.peers || 0) + 1) + ' 人 · RTT ' +
+      (state.rtt || '--') + 'ms · ' + (state.relay ? '中继' : (state.connected ? 'P2P' : '离线')));
+  }
+}
+
+/* ---- 面板切换 ---- */
+function panelToggle(id) { var e = $(id); if (e) e.classList.toggle('on'); }
+
+/* UE 热键（L 学习 / H 帮助）走这里开关面板；返回切换后是否打开。
+   ★ 谁切都写时间戳：UE 轮询先切时，CEF 的 keydown 会在 600ms 内看到时间戳并让位；
+   CEF 先切时发 uikey_L/H，UE 侧 LastUiKeyTime 会让位。双向防双切。 */
+var RX7_PANEL_AT = {};
+window.RX7UI = {
+  toggle: function (id) {
+    RX7_PANEL_AT[id] = Date.now();
+    var e = $(id); if (!e) return false;
+    e.classList.toggle('on'); return e.classList.contains('on');
+  },
+  open: function (id) { var e = $(id); if (e) e.classList.add('on'); },
+  close: function (id) { var e = $(id); if (e) e.classList.remove('on'); }
+};
+
+/* ===== 缩放对齐 HTML =====
+   ★ 12-03 修正：HTML 原版 UI 是固定 px、1:1 CSS 像素显示，不是按 1920 设计稿
+   等比缩放。旧代码用 zoom = w/1920，在 1280x720 下只有 0.667，再加上下面
+   那批「放大关键控件」的覆盖样式被一起缩掉，UE HUD 比 HTML 小一整圈。
+   UE CEF 与 HTML 用同一套 CSS，直接 zoom=1 即可逐像素对齐。 */
+function fitScreen() {
+  document.documentElement.style.zoom = 1;
+  window.RX7_SCALE = 1;
+}
+fitScreen();
+window.addEventListener('resize', fitScreen);
+/* 按钮 -> UE：用 rx7cmd:// 伪协议导航，UE 的 OnBeforeNavigation 拦截 */
+function sendCmd(c) { try { location.href = 'rx7cmd://' + encodeURIComponent(c); } catch (e) {} }
+window.RX7Command = sendCmd;
+/* ===== 快捷键冗余通道 =====
+   UE 侧用 PlayerController::IsInputKeyDown 读键；一旦鼠标点过 UI，CEF 抢走
+   键盘焦点，UE 就再也收不到按键 —— 这就是「几乎所有快捷键都用不了」的根因。
+   这里在 HTML 里监听同一批物理键（用 e.code，不受中文输入法影响），
+   经 rx7cmd:// 回传 UE，与 UE 通道汇入同一个 DispatchKey，按时间窗/物理键去重，
+   不会双触发。输入框聚焦时不拦截，保证联机聊天/房间号能正常打字。 */
+var RX7_KEYMAP = { KeyP: 'P', KeyC: 'C', KeyT: 'T', KeyM: 'M',
+                   KeyG: 'G', KeyL: 'L', KeyR: 'R', KeyH: 'H' };
+/* L/H 面板由 UI 自己切最可靠：CEF 拿到键就直接切，并告诉 UE 别再 Exec 一次。
+   UE 视口拿到键时 HTML 收不到，仍由 C++ 的 DispatchKey 负责。 */
+var RX7_PANEL_KEYS = { KeyL: 'aiPanel', KeyH: 'help' };
+function rx7Typing(e) {
+  var t = e.target;
+  return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+}
+window.addEventListener('keydown', function (e) {
+  var k = RX7_KEYMAP[e.code];
+  if (!k || rx7Typing(e) || e.repeat) return;
+  if (RX7_PANEL_KEYS[e.code]) {
+    var pid = RX7_PANEL_KEYS[e.code];
+    if (!RX7_PANEL_AT[pid] || Date.now() - RX7_PANEL_AT[pid] > 600) RX7UI.toggle(pid);
+    sendCmd('uikey_' + k);
+  }
+  sendCmd('key_' + k);
+});
+window.addEventListener('keyup', function (e) {
+  var k = RX7_KEYMAP[e.code];
+  if (!k || rx7Typing(e)) return;
+  sendCmd('keyup_' + k);
+});
+/* 窗口失焦时补发所有 keyup，避免 UE 侧 bPrevKey 卡住导致热键永久失效 */
+window.addEventListener('blur', function () {
+  for (var k in RX7_KEYMAP) if (RX7_KEYMAP.hasOwnProperty(k)) sendCmd('keyup_' + RX7_KEYMAP[k]);
+});
+if ($('bNet')) $('bNet').onclick = function () { panelToggle('netPanel'); };
+if ($('bFx')) $('bFx').onclick = function () { panelToggle('fxPanel'); };
+if ($('bAI')) $('bAI').onclick = function () { panelToggle('aiPanel'); };
+if ($('bHelp')) $('bHelp').onclick = function () { panelToggle('help'); };
+if ($('aiToggle')) $('aiToggle').onclick = function () { sendCmd('toggleLearn'); };
+if ($('aiBest2')) $('aiBest2').onclick = function () { sendCmd('applyBest'); };
+if ($('aiApply')) $('aiApply').onclick = function () { sendCmd('factory'); };
+if ($('aiReset')) $('aiReset').onclick = function () { sendCmd('resetLearn'); };
+/* 工具按钮 -> 命令回调（UE 侧实现） */
+['bView', 'bCar', 'bTime', 'bAuto', 'bSound', 'bReset', 'bRepair'].forEach(function (id) {
+  var e = $(id);
+  if (e) e.onclick = function () { sendCmd(id); };
+});
+/* UE 联机真实入口：CEF 直接连 rx7ws，协议与 HTML 原版一致 */
+if ($('netUrl') && !$('netUrl').value) $('netUrl').value = 'wss://freewebforlhd.us.ci/rx7ws';
+if ($('netRoom') && !$('netRoom').value) $('netRoom').value = 'NORDSCHLEI';
+if ($('netJoin')) $('netJoin').onclick = function () {
+  if (typeof RX7UENet === 'undefined') return;
+  RX7UENet.connect(($('netUrl') || {}).value, ($('netRoom') || {}).value, ($('netName') || {}).value);
+};
+if ($('netLeave')) $('netLeave').onclick = function () {
+  if (typeof RX7UENet !== 'undefined') RX7UENet.disconnect();
+};
+if ($('chatSend')) $('chatSend').onclick = function () {
+  var v = ($('chatMsg') || {}).value || '';
+  if (v) { if (typeof RX7UENet !== 'undefined') RX7UENet.chat(v); $('chatMsg').value = ''; }
+};
+if ($('chatMsg')) $('chatMsg').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); if ($('chatSend')) $('chatSend').click(); }
+});
+/* ===== 开始页：和 HTML 原版一样保留「开始驾驶」仪式 =====
+   UE 场景在 CEF 创建前已就绪，所以进度条直接拉满；点击按钮（或回车）
+   才隐藏开始页，并通知 UE 侧解除待机。 */
+(function () {
+  var ld = $('loader');
+  if (!ld) return;
+  var bar = $('barFill'); if (bar) bar.style.width = '100%';
+  var stat = $('loadStat');
+  if (stat) stat.textContent = '场景已就绪 · 点击开始驾驶';
+  var begun = false;
+  var begin = function () {
+    if (begun) return;
+    begun = true;
+    ld.style.display = 'none';
+    window.RX7Command && window.RX7Command('start');
+  };
+  var btn = $('start');
+  /* 原版 #start 默认 display:none，由场景加载完成回调打开；UE 里没有
+     那个回调，必须在这里显式显示，否则loader 上只有进度条没有按钮。 */
+  if (btn) { btn.style.display = 'block'; btn.onclick = begin; }
+  document.addEventListener('keydown', function (e) {
+    if (!begun && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); begin();
+    }
+  });
+})();
+document.body.style.background = 'transparent';
+if (document.documentElement) document.documentElement.style.background = 'transparent';
+
+render();
+
+/* ===== HTML 版后台自学习引擎（与 exe 同源） =====
+   UE 侧 C++ 只吃 5 个共用参数；这里跑完整仿真/进化，最优解经 rx7cmd://
+   回灌 UE，再写进 SaveGame。面板的代数/评估数/最优分全部来自真实引擎。 */
+if (typeof RX7Trainer !== 'undefined') {
+  var rx7OrigIngest = RX7Auto.ingestBest;
+  RX7Auto.ingestBest = function (p, meta) {
+    rx7OrigIngest(p, meta);
+    try {
+      var q = RX7Auto.get(), st = RX7Trainer.stats();
+      window.RX7Command && window.RX7Command('bgBest:' + [
+        q.VMAX, q.BRK, q.cornerScale, q.sgNum, q.kLatBase,
+        st.gen || 0, st.bestScore || 0, st.applied || 0
+      ].join(','));
+    } catch (e) {}
+  };
+  try { RX7Trainer.start(); } catch (e) {}
+
+  /* ★ 12-03 UE 自学习失效根因：CEF 里 setInterval 被严重节流（可降到
+     1 次/秒甚至停摆），驱动 Worker 的 90ms 定时器和面板刷新的 1s 定时器
+     都靠不住 → gen/evals 永远停在 0，bgBest 也永远不回灌 UE。
+     改为统一由 window.__rx7TrainerTick() 驱动：
+       UE 里 C++ 每 0.1s 调 RX7Bridge.push() 时顺带调用；
+       独立浏览器里没有 push，才回退到 setInterval。 */
+  var rx7LastBgStat = 0;
+  var rx7LastTrainPump = 0;
+  var RX7_TRAIN_PUMP_MS = 1000;
+  function rx7TrainerUiTick() {
+    try {
+      /* ★ 12-04 CPU 优化：UE 每 0.1s push 一次 HUD，但后台进化不需要
+         10Hz。降到 1Hz，暂停学习时彻底不 pump。Worker 预算同时降到 12ms，
+         综合 CPU 占用约为原来的 1/4；面板/自学习功能保持不变。 */
+      var pumpNow = Date.now();
+      if (state.learn !== false && pumpNow - rx7LastTrainPump >= RX7_TRAIN_PUMP_MS) {
+        rx7LastTrainPump = pumpNow;
+        if (typeof RX7Trainer.pump === 'function') RX7Trainer.pump();
+      }
+      var st = RX7Trainer.stats();
+      state.bgGen = st.gen || 0; state.bgEval = st.evals || 0;
+      state.bgBest = Number(st.bestScore || 0);
+      state.bgApplied = st.applied || 0;
+      state.bgAlgo = st.algoFull || st.algo || state.bgAlgo;
+      state.bgMode = st.mode === 'worker' ? '独立线程' :
+        (st.mode === 'fallback' ? '主线程分片' : (st.mode || '—'));
+      state.bgAction = st.lastAction || (st.error ? st.error : '启动中…');
+      var now = Date.now();
+      if (now - rx7LastBgStat >= 1000) {
+        rx7LastBgStat = now;
+        window.RX7Command && window.RX7Command('bgStat:' + [
+          st.gen || 0, st.evals || 0, st.bestScore || 0, st.applied || 0
+        ].join(','));
+      }
+      render();
+    } catch (e) {}
+  }
+  window.__rx7TrainerTick = rx7TrainerUiTick;
+  setInterval(function () {
+    if (window.RX7_UE_DRIVEN) return;  // UE 里由 push 驱动，避免重复推进
+    rx7TrainerUiTick();
+  }, 1000);
+}
+
+/* ===== 演示模式：?demo=1 时用假数据自转，便于浏览器里直接看 UI ===== */
+if (/[?&]demo=1/.test(location.search)) {
+  document.body.style.background = 'linear-gradient(#0a1a22,#123039)';
+  var t0 = performance.now(), demoK = 0;
+  setInterval(function () {
+    var t = (performance.now() - t0) / 1000;
+    demoK = (demoK + 3) % N;
+    RX7Bridge.push({
+      speed: 24 + 9 * Math.sin(t * 0.7), rpm: 4200 + 2600 * Math.sin(t * 1.3),
+      gear: 3, lap: t % 620, best: 501.234, k: demoK,
+      auto: true, learn: true, off: false,
+      gen: Math.floor(t / 2), imp: Math.floor(t / 6),
+      score: 0.25 + 0.1 * Math.sin(t), bestScore: 0.42,
+      learnSec: t, bgGen: Math.floor(t / 3), bgEval: Math.floor(t / 1.5),
+      bgBest: 5.31, bgApplied: Math.floor(t / 9),
+      peers: 2, rtt: 48, relay: false, connected: true, status: '已连接 · 北环房间'
+    });
+  }, 100);
+}
+
+</script>
+</body>
+</html>

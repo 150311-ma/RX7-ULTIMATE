@@ -25,6 +25,7 @@ var RX7Tires = {
   dragN: 0,
   vmaxScale: 1,
   pull: 0,
+  _fbTimer: 0,
 
   reset: function () {
     for (var i = 0; i < this.ORDER.length; i++) {
@@ -65,7 +66,11 @@ var RX7Tires = {
       if (this.integrity[k] <= 0) {
         this.blown[k] = true;
         try {
-          if (typeof toast === 'function') toast('爆胎！' + k + ' 轮胎失效');
+          if (typeof toast === 'function') {
+            var name = (typeof RX7Feedback !== 'undefined' && RX7Feedback.tireNames[k])
+              ? RX7Feedback.tireNames[k] : k;
+            toast(name + '胎爆胎！抓地 -18% · 制动距离变长 · 极速 -6%');
+          }
         } catch (e) {}
       }
     }
@@ -92,6 +97,12 @@ var RX7Tires = {
     this.dragN = 920 * blownCount;
     this.vmaxScale = Math.max(0.6, 1 - 0.06 * blownCount);
     this._visual();
+    this._fbTimer -= dt;
+    if (this._fbTimer <= 0) {
+      this._fbTimer = 0.2;
+      this._hud();
+      if (typeof RX7Damage !== 'undefined' && RX7Damage._hud) RX7Damage._hud();
+    }
   },
 
   /* 给 auto-core.js 用的纯数值出口 */
@@ -126,7 +137,10 @@ var RX7Tires = {
         var el = document.getElementById('t' + k);
         if (!el) continue;
         var v = Math.round(this.integrity[k]);
-        el.textContent = this.blown[k] ? '爆' : (v + '%');
+        var name = (typeof RX7Feedback !== 'undefined' && RX7Feedback.tireNames[k])
+          ? RX7Feedback.tireNames[k] : k;
+        el.textContent = this.blown[k] ? (name + '爆') : (name + ' ' + v + '%');
+        el.title = name + '轮胎完整度 ' + v + '%' + (this.blown[k] ? '（已爆胎）' : '');
         el.className = 'tp' + (this.blown[k] ? ' blown' : (v < 35 ? ' warn' : ''));
       }
     } catch (e) {}

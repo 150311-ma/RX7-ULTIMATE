@@ -157,8 +157,12 @@ private:
 	 *     冷却 0.45s；power -30% / grip -15% / vmax -20% */
 	float CarHealth = 100.f;
 	float CarDamage = 0.f;
+	/** 部件级车损位掩码：1=前保险杠 2=后保险杠 4=左前翼子板 8=右前翼子板
+	 *  16=左后翼子板 32=右后翼子板；与 HTML src/damage.js::parts 同口径。 */
+	int32 CarDamageParts = 0;
 	double LastDamageTime = -10.0;
 	void ApplyDamage(float Impact, float SpeedMs, int32 Side, float FrontBias);
+	int32 DamagePartBits(int32 Side, float FrontBias) const;
 	void UpdateDamageVisual(float DeltaTime);
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> RX7BodyMIDs;

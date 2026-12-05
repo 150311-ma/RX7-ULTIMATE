@@ -821,10 +821,12 @@ void URX7AutoPilot::UpdateNetGhost(const FString& Params)
 	const float Y = FCString::Atof(*V[2]);
 	const float H = FCString::Atof(*V[3]);
 	const float Yaw = FCString::Atof(*V[4]);
-	/* V[6] = 远端车损百分比（HTML state.dmg）。幽灵车暂不做外观损毁，
-	   读掉保持双版协议一致，后续要显示远端损毁时从这里取。 */
+	/* V[6]=远端车损百分比，V[7]=爆胎位掩码，V[8]=部件级车损位掩码。
+	   幽灵车暂不做外观损毁，读掉保持双版协议一致。 */
 	const float GhostDmg = V.Num() > 6 ? FCString::Atof(*V[6]) : 0.f;
-	(void)GhostDmg;
+	const int32 GhostTireMask = V.Num() > 7 ? FCString::Atoi(*V[7]) : 0;
+	const int32 GhostParts = V.Num() > 8 ? FCString::Atoi(*V[8]) : 0;
+	(void)GhostDmg; (void)GhostTireMask; (void)GhostParts;
 	const int32 Key = GetTypeHash(Id);
 
 	TObjectPtr<AActor>& Slot = NetGhosts.FindOrAdd(Key);
@@ -971,7 +973,7 @@ void URX7AutoPilot::PushUIState(const FVector& Loc, float Speed)
 		TEXT("\"bgGen\":%d,\"bgEval\":%d,\"bgBest\":%.2f,\"bgApplied\":%d,\"bgAlgo\":\"%s\",")
 		TEXT("\"peers\":%d,\"rtt\":%d,\"relay\":%s,\"connected\":%s,\"status\":\"%s\",")
 		TEXT("\"netX\":%.2f,\"netZ\":%.2f,\"netY\":%.2f,\"netYaw\":%.2f,\"netSteer\":%.3f,")
-		TEXT("\"view\":%d,\"car\":\"%s\",\"time\":\"%s\",\"sound\":%s,\"steer\":%.3f,\"dmg\":%.1f,")
+		TEXT("\"view\":%d,\"car\":\"%s\",\"time\":\"%s\",\"sound\":%s,\"steer\":%.3f,\"dmg\":%.1f,\"dp\":%d,")
 		TEXT("\"tFL\":%.0f,\"tFR\":%.0f,\"tRL\":%.0f,\"tRR\":%.0f,\"tb\":%d}"),
 		SpdMs, Rpm, Gear, LapTime, BestLap,
 		TrackIndex,
@@ -989,7 +991,7 @@ void URX7AutoPilot::PushUIState(const FVector& Loc, float Speed)
 		TEXT("false"), TEXT("false"), TEXT("本地驾驶"),
 		Loc.X, Loc.Y, Loc.Z, NetYaw, NetSteer,
 		ViewMode, TEXT("FC"), *LightName,
-		bEngineSound ? TEXT("true") : TEXT("false"), NetSteer, CarDamage,
+		bEngineSound ? TEXT("true") : TEXT("false"), NetSteer, CarDamage, CarDamageParts,
 		TireIntegrity[0], TireIntegrity[1], TireIntegrity[2], TireIntegrity[3], TireMask);
 
 	WebUI->PushState(Json);
@@ -1375,6 +1377,30 @@ void URX7AutoPilot::WearTiresFromHit(float Impact, float SpeedMs, int32 Side, fl
 	UpdateTireEffects(0.f, 0.f);
 }
 
+int32 URX7AutoPilot::DamagePartBits(int32 Side, float FrontBias) const
+{
+	/* 与 HTML src/damage.js::_partBits 同表：
+	   正面吃伤→前杠+当侧前翼子板；尾部吃伤→后杠+当侧后翼子板；侧向→当侧翼子板。 */
+	const bool bLeft = (Side <= 0);
+	const float Fb = FMath::Clamp(FrontBias, 0.25f, 0.85f);
+	int32 Bits = 0;
+	if (Fb >= 0.65f)
+	{
+		Bits |= 1;
+		Bits |= (bLeft ? 4 : 8);
+	}
+	else if (Fb <= 0.40f)
+	{
+		Bits |= 2;
+		Bits |= (bLeft ? 16 : 32);
+	}
+	else
+	{
+		Bits |= (bLeft ? 4 : 8);
+	}
+	return Bits;
+}
+
 void URX7AutoPilot::ApplyDamage(float Impact, float SpeedMs, int32 Side, float FrontBias)
 {
 	if (!(Impact > 0.f))
@@ -1392,11 +1418,12 @@ void URX7AutoPilot::ApplyDamage(float Impact, float SpeedMs, int32 Side, float F
 		(0.35f + FMath::Min(1.f, FMath::Max(0.f, SpeedMs) / 45.f)) * 6.f;
 	CarHealth = FMath::Max(0.f, CarHealth - Hurt);
 	CarDamage = 100.f - CarHealth;
+	CarDamageParts |= DamagePartBits(Side, FrontBias);
 	DamageShake = FMath::Min(1.f, FMath::Max(DamageShake, Hurt / 6.f));
 	WearTiresFromHit(Impact, SpeedMs, Side, FrontBias);
 	UpdateDamageVisual(0.f);
-	UE_LOG(LogTemp, Warning, TEXT("RX7DMG hit=%.2f hurt=%.1f health=%.1f dmg=%.1f"),
-		Impact, Hurt, CarHealth, CarDamage);
+	UE_LOG(LogTemp, Warning, TEXT("RX7DMG hit=%.2f hurt=%.1f health=%.1f dmg=%.1f parts=%d"),
+		Impact, Hurt, CarHealth, CarDamage, CarDamageParts);
 }
 
 void URX7AutoPilot::UpdateTireEffects(float DeltaTime, float SpeedCmS)
@@ -1472,6 +1499,7 @@ void URX7AutoPilot::RepairVehicle()
 {
 	CarHealth = 100.f;
 	CarDamage = 0.f;
+	CarDamageParts = 0;
 	DamageShake = 0.f;
 	LastDamageTime = -10.0;
 	for (int32 i = 0; i < 4; ++i)

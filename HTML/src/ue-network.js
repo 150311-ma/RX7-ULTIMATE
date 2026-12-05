@@ -95,7 +95,7 @@ var RX7UENet = (function () {
         var u = htmlToUe(d.x || 0, d.z || 0, d.y || 0);
         var ueYaw = htmlYawToUe(d.yaw);
         cmd('netGhost:' + [m.from, u.x.toFixed(1), u.z.toFixed(1), u.y.toFixed(1),
-          ueYaw.toFixed(2), d.speed || 0, d.dmg || 0, d.tb || 0].join(','));
+          ueYaw.toFixed(2), d.speed || 0, d.dmg || 0, d.tb || 0, d.dp || 0].join(','));
       } else if (d.t === 'chat') {
         chatLine((d.name || m.from || '玩家') + '：' + (d.text || ''));
       }
@@ -112,6 +112,7 @@ var RX7UENet = (function () {
       t: 'state', name: name, x: h.x, z: h.z, y: h.y,
       yaw: ueYawToHtml(st.netYaw), speed: st.netSpeed || 0, steer: st.netSteer || 0,
       dmg: st.dmg || 0,
+      dp: st.dp || 0,
       tb: st.tb || 0,
       seq: ++seq, ts: Date.now()
     };

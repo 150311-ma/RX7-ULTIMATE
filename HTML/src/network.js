@@ -241,6 +241,9 @@ var RX7Net = (function () {
           x: car.x, z: car.z, y: carRoot.position.y,
           yaw: car.yaw, speed: car.speed, steer: ctrl.steer,
           dmg: (typeof RX7Damage !== 'undefined') ? RX7Damage.damage : 0,
+          /* 部件级车损：bit0=前杠 bit1=后杠 bit2=左前翼子板 bit3=右前翼子板
+             bit4=左后翼子板 bit5=右后翼子板，与 UE 的 dp 字段同口径。 */
+          dp: (typeof RX7Damage !== 'undefined') ? (RX7Damage.parts || 0) : 0,
           /* 1.1.1R1：bit0=FL bit1=FR bit2=RL bit3=RR，爆胎位掩码随 state 同步 */
           tb: (typeof RX7Tires !== 'undefined')
             ? ((RX7Tires.blown.FL ? 1 : 0) | (RX7Tires.blown.FR ? 2 : 0) |

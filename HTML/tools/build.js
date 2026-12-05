@@ -30,8 +30,8 @@ function readMod(name) {
 }
 
 /* ---------- 1. 标题 ---------- */
-sub('<title>Mazda RX-7 · 纽博格林北环 3D 驾驶模拟器</title>',
-  '<title>RX-7 ULTIMATE · 纽博格林联机驾驶模拟器</title>', 'title');
+sub('<title>旋七终极版 · 纽博格林北环驾驶模拟器</title>',
+  '<title>旋七终极版 · 纽博格林北环联机驾驶模拟器</title>', 'title');
 
 /* ---------- 2. CSS ---------- */
 const CSS = `
@@ -72,13 +72,20 @@ const CSS = `
 #dmgNum{font-size:11px;color:#d8fff7;min-width:36px;text-align:right;font-weight:500}
 #dmgWrap.warn #dmgNum{color:#ff9f8f}
 /* ---- 1.1.1R1 四轮胎压 HUD ---- */
-#tireWrap{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:9px}
+#tireWrap{display:flex;align-items:center;gap:4px;margin-top:5px;font-size:8px;flex-wrap:wrap}
 #tireWrap span{font-size:9px;color:#8fb5b2;letter-spacing:1px;white-space:nowrap;margin-right:2px}
-#tireWrap .tp{font-style:normal;padding:2px 4px;border-radius:3px;min-width:34px;text-align:center;
+#tireWrap .tp{font-style:normal;padding:2px 3px;border-radius:3px;min-width:36px;text-align:center;
   color:#bff8ef;background:rgba(95,227,161,.12);border:1px solid rgba(95,227,161,.35)}
 #tireWrap .tp.warn{color:#ffd06a;background:rgba(255,208,106,.12);border-color:rgba(255,208,106,.5)}
 #tireWrap .tp.blown{color:#ff8f7f;background:rgba(255,95,95,.18);border-color:rgba(255,95,95,.7);
   box-shadow:0 0 8px rgba(255,80,70,.45)}
+/* ---- 部件级车损 / 爆胎 / 操控中文反馈 ---- */
+#dmgPartWrap,#tireMsgWrap,#handlingWrap{display:flex;align-items:flex-start;gap:6px;margin-top:3px;
+  font-size:9px;line-height:1.35}
+#dmgPartWrap span,#tireMsgWrap span,#handlingWrap span{color:#7fa5a3;white-space:nowrap;flex:0 0 24px}
+#dmgPartWrap b,#tireMsgWrap b,#handlingWrap b{font-weight:500;color:#d8fff7;flex:1}
+#dmgPartWrap b{color:#ffc9a8}
+#tireMsgWrap b.blown,#handlingWrap b.warn{color:#ff9f8f}
 /* ---- 自学习面板（苹方字体，与游戏 UI 一致）---- */
 #aiPanel{position:fixed;top:150px;right:18px;width:336px;max-height:80vh;overflow:auto;
   background:rgba(9,20,27,.95);border:1px solid rgba(140,220,215,.35);border-radius:10px;
@@ -116,15 +123,15 @@ sub('  <div class="btn" id="bHelp"><b>H</b>操作说明</div>',
 
 /* ---------- 4. 面板 HTML ---------- */
 const PANELS = `
-<div id="newBadge">ULTIMATE 1.1.1R1 · PHYSICS+ · TIRE+ · MULTIPLAYER · ON-DEVICE AI</div>
+<div id="newBadge">旋七终极版 1.1.1修订1 · 物理增强 · 爆胎增强 · 联机 · 本机自学习</div>
 <div class="panel" id="netPanel">
-  <h3>多人联机 / MULTIPLAYER</h3>
+  <h3>多人联机</h3>
   <label>信令 / 中继服务器（WebSocket）</label>
   <input id="netUrl" spellcheck="false" placeholder="ws://localhost:8080 或 wss://你的服务器/rx7ws">
   <label>房间号</label>
   <input id="netRoom" value="nordschleife">
   <label>昵称</label>
-  <input id="netName" placeholder="RX-7-???">
+  <input id="netName" placeholder="车友昵称">
   <div class="rx7row">
     <div class="rx7btn" id="netJoin">加入房间</div>
     <div class="rx7btn warn" id="netLeave">离开</div>
@@ -218,6 +225,7 @@ const workerSrc = readMod('auto-trainer-worker.js');
 const core = [
   readMod('autopilot.js'),
   coreSrc,
+  readMod('feedback.js'),
   readMod('damage.js'),
   readMod('tires.js'),
   readMod('physics.js'),
