@@ -61,33 +61,6 @@ const CSS = `
 .fxnote{margin-top:10px;font-size:11px;color:#7fa5a3;line-height:1.6}
 #newBadge{position:fixed;left:18px;top:96px;font-size:11px;color:rgba(160,220,214,.55);
   letter-spacing:2px;pointer-events:none;z-index:5}
-/* ---- 车辆损毁 HUD（与 UE 版 UI 同一套）---- */
-#dmgWrap{display:flex;align-items:center;gap:7px;margin-top:7px;padding-top:6px;
-  border-top:1px solid rgba(140,220,215,.14)}
-#dmgWrap span{font-size:10px;color:#8fb5b2;letter-spacing:1px;white-space:nowrap}
-#dmgBar{flex:1;height:7px;border-radius:4px;background:rgba(5,14,19,.85);
-  border:1px solid rgba(140,220,215,.22);overflow:hidden}
-#dmgFill{display:block;height:100%;width:0%;border-radius:4px;
-  background:linear-gradient(90deg,#5fe3a1,#ffd06a,#ff5f5f);transition:width .18s}
-#dmgNum{font-size:11px;color:#d8fff7;min-width:36px;text-align:right;font-weight:500}
-#dmgWrap.warn #dmgNum{color:#ff9f8f}
-/* ---- 1.1.1R1 四轮胎压 HUD ---- */
-#tireWrap{display:flex;align-items:center;gap:4px;margin-top:5px;font-size:8px;flex-wrap:wrap}
-#tireWrap span{font-size:9px;color:#8fb5b2;letter-spacing:1px;white-space:nowrap;margin-right:2px}
-#tireWrap .tp{font-style:normal;padding:2px 3px;border-radius:3px;min-width:36px;text-align:center;
-  color:#bff8ef;background:rgba(95,227,161,.12);border:1px solid rgba(95,227,161,.35)}
-#tireWrap .tp.warn{color:#ffd06a;background:rgba(255,208,106,.12);border-color:rgba(255,208,106,.5)}
-#tireWrap .tp.blown{color:#ff8f7f;background:rgba(255,95,95,.18);border-color:rgba(255,95,95,.7);
-  box-shadow:0 0 8px rgba(255,80,70,.45)}
-/* ---- 部件级车损 / 爆胎 / 操控中文反馈 ---- */
-#dmgPartWrap,#tireMsgWrap,#handlingWrap{display:flex;align-items:flex-start;gap:6px;margin-top:3px;
-  font-size:9px;line-height:1.35}
-#dmgPartWrap span,#tireMsgWrap span,#handlingWrap span{color:#7fa5a3;white-space:nowrap;flex:0 0 24px}
-#dmgPartWrap b,#tireMsgWrap b,#handlingWrap b{font-weight:500;color:#d8fff7;flex:1}
-#dmgPartWrap b{color:#ffc9a8}
-#tireMsgWrap b.blown,#handlingWrap b.warn{color:#ff9f8f}
-/* 车损/爆胎系统已移除：旧 DOM 保留只为兼容存档，不再显示 */
-#dmgWrap,#dmgPartWrap,#tireWrap,#tireMsgWrap,#handlingWrap,#bRepair{display:none!important}
 /* ---- 自学习面板（苹方字体，与游戏 UI 一致）---- */
 #aiPanel{position:fixed;top:150px;right:18px;width:336px;max-height:80vh;overflow:auto;
   background:rgba(9,20,27,.95);border:1px solid rgba(140,220,215,.35);border-radius:10px;

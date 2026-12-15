@@ -98,14 +98,16 @@ function rx7AutoControl(car, ctrl, st, k, dt, AP, C) {
 function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
   var clamp = C.clamp, wrap = C.wrap, approach = C.approach;
   var V = RX7_VEH, spd = car.speed;
-  /* 车损/爆胎系统已移除：动力、抓地、极速、跑偏永远保持满值，
+  /* 动力、抓地、极速、跑偏永远保持满值，
      离线训练与游戏内手感使用同一条纯物理曲线，不再受碰撞状态污染。 */
   var _powerScale = 1;
   var _gripScale = 1;
   var _vmax = V.maxSpeed;
 
+  /* 转向响应：打入要跟手（赛车方向盘），回正略慢一拍避免方向盘"弹手"。
+     老参数打入 1.25 / 回正最高 5.0，表现为方向盘打不动却自己弹回。 */
   var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)
-    ? 1.25 : (3.2 + Math.min(1.8, spd * 0.045));
+    ? 2.2 : (2.8 + Math.min(1.5, spd * 0.032));
   ctrl.steer = approach(ctrl.steer, ctrl.steerTarget, sRate, dt);
   ctrl.thr = approach(ctrl.thr, ctrl.thrTarget, ctrl.thrTarget > ctrl.thr ? 3.2 : 5.5, dt);
   ctrl.brk = approach(ctrl.brk, ctrl.brkTarget, ctrl.brkTarget > ctrl.brk ? 6.0 : 8.0, dt);
@@ -150,13 +152,20 @@ function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
     car.ax = ax; car.ay = ay;
 
     st.yawRate += (lf * FyF - lr * FyR) / V.Iz * h;
+    var slipMag = Math.abs(wrap(car.yaw - car.moveYaw));
     if (st.autoDrive) {
-      var slipMag = Math.abs(wrap(car.yaw - car.moveYaw));
       var yawDamp = slipMag > ath ? adb + (slipMag - ath) * adg : adb;
       st.yawRate -= st.yawRate * yawDamp * h;
       st.yawRate = clamp(st.yawRate, -alim, alim);
+    } else {
+      /* ★ 手动驾驶必须保留稳定辅助。此前只有自动驾驶走阻尼，手动时
+         侧滑角一出现就正反馈放大：横摆率瞬间顶满 ±2.9 rad/s、侧滑 90°，
+         车变成陀螺 —— 这是"手感像老车/打转"的根因。
+         手动阻尼更轻，保留可控甩尾，但随侧滑增大迅速增强，杜绝失控打转。 */
+      var handDamp = 1.8 + slipMag * 7.5 + Math.abs(st.yawRate) * 0.5;
+      st.yawRate -= st.yawRate * handDamp * h;
     }
-    st.yawRate = clamp(st.yawRate, -2.9, 2.9);
+    st.yawRate = clamp(st.yawRate, st.autoDrive ? -2.9 : -1.75, st.autoDrive ? 2.9 : 1.75);
   }
   car.yaw += st.yawRate * dt;
   car.vx = vx; car.vy = vy;

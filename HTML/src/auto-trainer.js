@@ -81,9 +81,8 @@ var RX7Trainer = (function () {
     $mode = 'fallback';
     var tick = function () {
       if (!running) return;
-      /* UE CEF 里由 RX7Bridge.push() 统一驱动 pump；这里再跑 rAF 就是
-         双重推进，白白吃 CPU。独立浏览器才用 rAF 兜底。 */
-      if (window.RX7_UE_DRIVEN) return;
+      /* 有外部驱动源时由 pump() 统一推进，这里再跑 rAF 会双重推进。 */
+      if (window.RX7_EXTERNAL_DRIVEN) return;
       if (engine && engine.isReady()) handleState(engine.step(2.5));
       rafId = requestAnimationFrame(tick);
     };
@@ -121,15 +120,15 @@ var RX7Trainer = (function () {
   }
 
   /* ★ 12-03：把「推进一步」抽成可外部调用的 pump()。
-     UE CEF 里 setInterval 被严重节流（可降到 1 次/秒甚至停摆），
+     后台标签页里 setInterval 会被浏览器节流（可降到 1 次/秒甚至停摆），
      定时驱动不可靠 → 后台代数永远停在 0。改为由 RX7Bridge.push()
-     （C++ 每 0.1s 可靠调用）直接 pump，训练才能持续推进。 */
+     定时调用 pump，训练才能持续推进。 */
   function pump() {
     if (!running) return;
     if (worker) {
       if (busy) return;
       busy = true;
-      /* 45ms/100ms 等于长期吃掉半个核心；UE 只要求「持续学习」，
+      /* 45ms/100ms 等于长期吃掉半个核心；自学习只要求「持续推进」，
          不需要实时追帧。12ms 已够进化推进，CPU 直接降到约 1/4。 */
       try { worker.postMessage({ type: 'step', budget: 12 }); }
       catch (e) { busy = false; }

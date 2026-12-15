@@ -2,10 +2,9 @@
 # -*- coding: utf-8 -*-
 """把 RX7-ULTIMATE 工作区镜像到真实桌面（注册表探测，不写死 C 盘）。
 
-布局（2026-12-05 用户指定）：
+布局（只留 HTML 轻量版）：
   D:\\Desktop\\我的应用\\软件\\玄七赛车\\
-      ├─ 素材/    <- 工程文件、源码、材质、车模、构建产物、存档等
-      ├─ UE版/    <- UE 安装程序、数据包、绿色版游戏体与依赖
+      ├─ 素材/    <- 工程文件、源码、构建产物、存档等
       └─ HTML版/  <- HTML 轻量版 exe / 安装版 / APK / 网页源码
 
 工作区是唯一真相源；逐文件 MD5 校验。--check 只校验不改动。
@@ -34,16 +33,12 @@ ROOT_APK = 'RX7-ULTIMATE.apk'
 
 # 只映射「用户一眼看得到」的交付名；源码内部文件依赖原路径，不能在真相源改名。
 NAME_MAP = {
-    # 启动/安装程序必须一眼分清 UE 版 / HTML 版。
+    # 保留旧名映射只为兼容历史归档，不再产出旧版交付。
     'RX7-ULTIMATE.apk': 'HTML版旋七安卓版.apk',
     'RX7 ULTIMATE 1.0.0.exe': 'HTML版旋七轻量版 1.0.0.exe',
     'RX7 ULTIMATE 1.1.1-R1.exe': 'HTML版旋七轻量版 1.1.1修订1.exe',
     'RX7 ULTIMATE Setup 1.0.0.exe': 'HTML版旋七安装版 1.0.0.exe',
     'RX7 ULTIMATE Setup 1.1.1-R1.exe': 'HTML版旋七安装版 1.1.1修订1.exe',
-    'RX7安装程序.exe': 'UE版旋七安装程序.exe',
-    'UE版旋七安装程序.exe': 'UE版旋七安装程序.exe',
-    '旋七安装程序.exe': 'UE版旋七安装程序.exe',
-    '旋七虚幻五安装程序.exe': 'UE版旋七安装程序.exe',
     'GIT_PAGE.html': '仓库状态页.html',
     'rx7_source.html': 'HTML版旋七网页源码.html',
     'NOTICES.txt': '版权声明.txt',
@@ -76,7 +71,6 @@ def paths():
         'base': base,
         'mat': os.path.join(base, '素材'),
         'html': os.path.join(base, 'HTML版'),
-        'ue': os.path.join(base, 'UE版'),
     }
 
 
@@ -95,14 +89,12 @@ def project_target(rel, p):
 
 def standalone_target(name, p):
     mapped = NAME_MAP.get(name, name)
-    if mapped.startswith('UE版') or name in ('RX7安装程序.exe', '旋七安装程序.exe',
-                                             '旋七虚幻五安装程序.exe'):
-        return p['ue'], mapped
+    # 所有独立交付物（exe/apk）一律进 HTML版。
     return p['html'], mapped
 
 
 def rename_existing(p):
-    for folder in (p['mat'], p['html'], p['ue']):
+    for folder in (p['mat'], p['html']):
         for old, new in list(NAME_MAP.items()) + list(DIR_MAP.items()):
             o = os.path.join(folder, old)
             n = os.path.join(folder, new)
@@ -153,7 +145,7 @@ def refresh_standalone():
 
 
 def organize(old_dirs, p):
-    """兼容旧落点：把旧目录里的文件合并到 素材 / UE版 / HTML版，不覆盖已有文件。"""
+    """兼容旧落点：把旧目录里的文件合并到 素材 / HTML版，不覆盖已有文件。"""
     for old_dir in old_dirs:
         if not os.path.isdir(old_dir):
             continue
@@ -188,7 +180,7 @@ def main():
         organize(old_dirs, p)
         rename_existing(p)
         refresh_standalone()
-    for key in ('mat', 'html', 'ue'):
+    for key in ('mat', 'html'):
         os.makedirs(p[key], exist_ok=True)
 
     bad = []

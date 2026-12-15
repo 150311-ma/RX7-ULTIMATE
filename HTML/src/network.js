@@ -240,7 +240,7 @@ var RX7Net = (function () {
           t: 'state', name: RX7_CFG.playerName,
           x: car.x, z: car.z, y: carRoot.position.y,
           yaw: car.yaw, speed: car.speed, steer: ctrl.steer,
-          /* 车损/爆胎系统已移除：字段保留只为兼容旧协议，永远中性。 */
+          /* 兼容旧协议的预留字段，恒为 0。 */
           dmg: 0,
           dp: 0,
           tb: 0,

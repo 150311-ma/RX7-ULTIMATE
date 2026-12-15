@@ -140,7 +140,7 @@
   @media (max-height:560px) and (pointer:fine){#dial{width:112px;height:112px}#minimap{width:112px;height:112px}}
   /* ================= 12-01 · NEON TELEMETRY SKIN =================
      只改皮肤不改布局：切角玻璃面板 + 青橙霓虹描边 + 细扫描线。
-     HTML 轻量版与 UE CEF 版都从这份 CSS 生成，风格天然同源。 */
+     全站霓虹皮肤都从这份 CSS 生成，风格统一。 */
   :root{--cyan:#64f6e6;--amber:#ffb648;--violet:#9d7bff;
     --panel:rgba(6,14,23,.80);--line:rgba(120,238,224,.34)}
   body::after{content:"";position:fixed;inset:0;z-index:3;pointer-events:none;
@@ -247,11 +247,6 @@
       <div><i>圈速</i><b id="lapTime">--:--.---</b></div>
       <div><i>最佳</i><b id="bestTime">--:--.---</b></div>
     </div>
-    <div id="dmgWrap"><span>车损</span><div id="dmgBar"><i id="dmgFill"></i></div><b id="dmgNum">0%</b></div>
-    <div id="dmgPartWrap"><span>车况</span><b id="dmgPart">车身完好</b></div>
-    <div id="tireWrap"><span>轮胎</span><i class="tp" id="tFL">左前 100%</i><i class="tp" id="tFR">右前 100%</i><i class="tp" id="tRL">左后 100%</i><i class="tp" id="tRR">右后 100%</i></div>
-    <div id="tireMsgWrap"><span>胎况</span><b id="tireMsg" class="ok">四胎正常 · 抓地良好</b></div>
-    <div id="handlingWrap"><span>操控</span><b id="handling" class="ok">一切正常</b></div>
   </div>
 </div>
 
@@ -4762,7 +4757,7 @@ function assembleWheels(groups){
     var pivot=new T.Group();holder.add(pivot);
     arr.forEach(function(r){setLocalFromWorld(r,pivot,c);});
     wheelSpin.push(pivot);
-    /* ★ 1.1.1R1：按 FL/FR/RL/RR 记录轮心 Pivot，爆胎时压扁对应轮胎。 */
+    /* 按 FL/FR/RL/RR 记录轮心 Pivot，保证四轮独立转动。 */
     wheelGroups[key]={holder:holder,pivot:pivot};
     if(key.charAt(1)==='F')frontPivots.push(holder);
     wheels.push({x:c.x,y:c.y,z:c.z});

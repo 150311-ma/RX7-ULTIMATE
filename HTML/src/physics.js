@@ -6,15 +6,13 @@
  * （car / ctrl / yawRate / offTrack / autoDrive）包装成 st 传进去，
  * 再把 yawRate 同步回来。改物理请改 auto-core.js，不要在这里改。
  *
- * ★ 1.1.1R1：护栏碰撞从「只钳位」升级为「钳位 + 法向恢复 + 切向刮擦 +
- *   横摆冲量」，并把撞击侧的前/后轮交给 src/tires.js 扣胎压。
- *   车辆耐久公式仍保持 1.1.0 规格不变，避免旧存档/测试口径漂移。
+ * ★ 1.1.1R1：护栏碰撞为「钳位 + 法向恢复 + 切向刮擦 + 横摆冲量」，
+ *   撞击只产生物理反弹，不改变任何车辆性能参数。
  * ============================================================ */
 
-/* 护栏硬碰撞：HTML 原版护栏画在横向 ±7.6 m，物理车心限位 ±6.85 m。
-   与 UE 版 RX7AutoPilot::ClampToGuardRail 同口径。 */
+/* 护栏硬碰撞：原版护栏画在横向 ±7.6 m，物理车心限位 ±6.85 m。 */
 var RX7_RAIL_CENTER_LIMIT = 6.85;
-/* 最近一次护栏撞击的副产物：stepVehiclePhysics 用来做横摆冲量 / 轮胎定位 */
+/* 最近一次护栏撞击的副产物：stepVehiclePhysics 用来做横摆冲量 */
 var RX7RailHitInfo = { impact: 0, side: 'R', frontBias: 0.6, yawImpulse: 0, normalSpeed: 0 };
 
 function rx7CollideGuardRail() {
@@ -91,7 +89,7 @@ function rx7CollideGuardRail() {
 function stepVehiclePhysics(dt, spd) {
   var AP = (typeof RX7Auto !== 'undefined') ? RX7Auto.get() : null;
   if (!AP) AP = RX7_AUTO_DEFAULTS;
-  /* 车损/爆胎已移除：物理状态只有赛车本身，任何撞击都不再改变动力/抓地/极速。 */
+  /* 物理状态只有赛车本身，任何撞击都不改变动力/抓地/极速。 */
   var st = {
     yawRate: yawRate,
     offTrack: offTrack,
