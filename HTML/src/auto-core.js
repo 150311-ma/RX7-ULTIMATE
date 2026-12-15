@@ -104,10 +104,18 @@ function rx7PhysicsStep(car, ctrl, st, dt, AP, C) {
   var _gripScale = 1;
   var _vmax = V.maxSpeed;
 
-  /* 转向响应：打入要跟手（赛车方向盘），回正略慢一拍避免方向盘"弹手"。
-     老参数打入 1.25 / 回正最高 5.0，表现为方向盘打不动却自己弹回。 */
-  var sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)
-    ? 2.2 : (2.8 + Math.min(1.5, spd * 0.032));
+  /* ★ 转向手感分两套：手动要有方向盘的重量感/阻尼感，打入慢、回正柔；
+     自动驾驶要跟手，用快速率。两者分开，避免调手动手感时影响自学习评分。
+     用户反馈"太轻"→ 手动打入 0.95、回正 1.6+spd*0.02，方向盘明显更沉。
+     不要退回老参数 1.25/5.0（打不动却自己弹回）。 */
+  var sRate;
+  if (st.autoDrive) {
+    sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)
+      ? 2.2 : (2.8 + Math.min(1.5, spd * 0.032));
+  } else {
+    sRate = Math.abs(ctrl.steerTarget) > Math.abs(ctrl.steer)
+      ? 0.95 : (1.6 + Math.min(1.0, spd * 0.02));
+  }
   ctrl.steer = approach(ctrl.steer, ctrl.steerTarget, sRate, dt);
   ctrl.thr = approach(ctrl.thr, ctrl.thrTarget, ctrl.thrTarget > ctrl.thr ? 3.2 : 5.5, dt);
   ctrl.brk = approach(ctrl.brk, ctrl.brkTarget, ctrl.brkTarget > ctrl.brk ? 6.0 : 8.0, dt);
