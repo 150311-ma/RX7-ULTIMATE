@@ -20,7 +20,8 @@ BASE_REL = os.path.join('我的应用', '软件', '玄七赛车')
 OLD_FOLDERS = ('旋七轻量版', '驾驶模拟器', 'RX7-ULTIMATE')
 # 12-05 起根目录只允许 5 个分类文件夹；旧落点保留在 OLD_FOLDERS 里用于兼容合并。
 EXCLUDE_DIRS = {'node_modules', '.test-profile', '.test-profile-drive',
-                '.test-profile-auto', '.git', '__pycache__', 'android',
+                '.test-profile-auto', '.test-profile-diag', '.test-profile-stress',
+                '.git', '__pycache__', 'android',
                 'win-unpacked', '.trash-desktop'}
 EXCLUDE_FILES = {'smoke.png', '网关端口.txt', '验证页截图.png'}
 STANDALONE_EXT = ('.exe', '.apk')
